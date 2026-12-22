@@ -172,6 +172,9 @@ export interface RigView {
   drawings: number;
   sway: number;
   bend: 1 | -1;
+  /** Name of the part on the other side, when there is one. */
+  opposite: string | null;
+  symmetric: boolean;
   loop: boolean;
   joints: Array<{ id: string; parentId: string | null; x: number; y: number }>;
   activeKeys: number[];
@@ -259,6 +262,7 @@ class ProjectService {
   private sway: SwayTable = new Map();
   private poseEdit: PoseEdit | null = null;
   private poseClipboard: Map<string, Pose> | null = null;
+  private symmetric = false;
   private lastHistoryStructural: boolean = true;
   private pixelDragBaseline: Record<string, string> | null = null;
   private draggedPixelInitial: { x: number; y: number; color: string } | null = null;
@@ -2182,11 +2186,63 @@ class ProjectService {
     layer.poses = [...kept, next].sort((a, b) => a.frame - b.frame);
   }
 
+  /** The rigged part paired with this one by name (`arm_l` and `arm_r`). */
+  private oppositePart(layer: LayerData): LayerData | undefined {
+    const name = layer.rig && oppositeName(layer.name);
+    return name ? this.state.layers.find((l) => l.rig && l.name.toLowerCase() === name) : undefined;
+  }
+
+  /**
+   * Writes the same change as seen in a mirror. Only the values given are touched, and
+   * never the drawing, which belongs to its own part.
+   */
+  private writeMirrored(layer: LayerData, frame: number, change: Partial<Pose> & { easing?: PoseEasing }): void {
+    const { drawing: _drawing, ...mirrored } = change;
+    if (mirrored.rotation) mirrored.rotation = -mirrored.rotation;
+    if (mirrored.x) mirrored.x = -mirrored.x;
+    if (Object.keys(mirrored).length) this.writeKey(layer, frame, mirrored);
+  }
+
+  /** Writes a key and, in symmetric mode, its reflection on the other side. */
+  private writePose(layer: LayerData, frame: number, change: Partial<Pose> & { easing?: PoseEasing }): void {
+    this.writeKey(layer, frame, change);
+    const opposite = this.symmetric && this.oppositePart(layer);
+    if (opposite) this.writeMirrored(opposite, frame, change);
+  }
+
+  /** While on, posing a part also poses the one on the other side. Not saved. */
+  public setSymmetric(on: boolean): void {
+    if (this.symmetric === on) return;
+    this.symmetric = on;
+    this.notify();
+  }
+
+  /** Copies the pose of the whole limb a part belongs to onto the other side. */
+  public mirrorLimb(layerId: string, frame: number): void {
+    const layer = this.state.layers.find((l) => l.id === layerId);
+    if (!layer || !this.oppositePart(layer)) return;
+    const context = this.rigContext();
+    let top = context.layers.find((l) => l.id === layerId)!;
+    for (let up = rigParent(context, top); up; up = rigParent(context, up)) {
+      if (!this.oppositePart(this.state.layers.find((l) => l.id === up!.id)!)) break;
+      top = up;
+    }
+    this.pushUndoSnapshot();
+    for (const id of rigSubtree(context.layers, top.id)) {
+      const part = this.state.layers.find((l) => l.id === id)!;
+      const opposite = this.oppositePart(part);
+      if (!opposite) continue;
+      const held = part.poses?.filter((key) => key.frame <= frame).at(-1);
+      this.writeMirrored(opposite, frame, { ...this.poseAt(part, frame), ...(held && { easing: held.easing }) });
+    }
+    this.finishRigChange();
+  }
+
   public setPose(layerId: string, frame: number, change: Partial<Pose> & { easing?: PoseEasing }): void {
     const layer = this.state.layers.find((l) => l.id === layerId);
     if (!layer?.rig) return;
     this.pushUndoSnapshot();
-    this.writeKey(layer, frame, change);
+    this.writePose(layer, frame, change);
     this.finishRigChange();
   }
 
@@ -2201,8 +2257,10 @@ class ProjectService {
 
   /** Removes the key of one part, or of every part when `layerId` is null. */
   public deletePoseKey(layerId: string | null, frame: number): void {
+    const selected = this.state.layers.find((layer) => layer.id === layerId);
+    const opposite = this.symmetric && selected ? this.oppositePart(selected)?.id : undefined;
     const layers = this.state.layers.filter((layer) =>
-      (layerId === null || layer.id === layerId) && layer.poses?.some((key) => key.frame === frame));
+      (layerId === null || layer.id === layerId || layer.id === opposite) && layer.poses?.some((key) => key.frame === frame));
     if (!layers.length) return;
     this.pushUndoSnapshot();
     for (const layer of layers) layer.poses = layer.poses!.filter((key) => key.frame !== frame);
@@ -2290,7 +2348,11 @@ class ProjectService {
     const chained = !!parent && !!rigParent(context, parent);
     const inverse = invert(worldMatrix(context, layer, frame));
     if (!inverse) return false;
-    const moved = chained ? [layer.id, parent!.id] : [layer.id];
+    const posed = chained ? [layer.id, parent!.id] : [layer.id];
+    const mirrored = this.symmetric
+      ? posed.flatMap((id) => this.oppositePart(this.state.layers.find((l) => l.id === id)!)?.id ?? [])
+      : [];
+    const moved = [...posed, ...mirrored];
     this.poseEdit = {
       layerId,
       frame,
@@ -2302,7 +2364,7 @@ class ProjectService {
         const keys = this.state.layers.find((l) => l.id === id)?.poses || [];
         return [id, keys.map((key) => ({ ...key }))];
       })),
-      subtree: rigSubtree(context.layers, moved.at(-1)!),
+      subtree: new Set(moved.flatMap((id) => [...rigSubtree(context.layers, id)])),
       turned: 0,
       touched: false,
     };
@@ -2342,14 +2404,14 @@ class ProjectService {
 
     const pose = this.poseAt(layer, edit.frame);
     if (edit.tool === 'rotate') {
-      this.writeKey(layer, edit.frame, { rotation: Math.round(pose.rotation + edit.turned) });
+      this.writePose(layer, edit.frame, { rotation: Math.round(pose.rotation + edit.turned) });
     } else if (edit.tool === 'move') {
       const context = this.rigContext();
       const parent = rigParent(context, context.layers.find((l) => l.id === edit.layerId)!);
       const inverse = parent ? invert(worldMatrix(context, parent, edit.frame)) : null;
       const dx = point.x - edit.start.x;
       const dy = point.y - edit.start.y;
-      this.writeKey(layer, edit.frame, {
+      this.writePose(layer, edit.frame, {
         x: Math.round(pose.x + (inverse ? inverse[0] * dx + inverse[2] * dy : dx)),
         y: Math.round(pose.y + (inverse ? inverse[1] * dx + inverse[3] * dy : dy)),
       });
@@ -2361,8 +2423,8 @@ class ProjectService {
         // Tenths of a degree: whole degrees make a planted foot tremble.
         const round = (angle: number) => Math.round(angle * 10) / 10;
         const upperPose = this.poseAt(upper, edit.frame);
-        this.writeKey(upper, edit.frame, { rotation: round(upperPose.rotation + turn.upper) });
-        this.writeKey(layer, edit.frame, { rotation: round(pose.rotation + turn.lower) });
+        this.writePose(upper, edit.frame, { rotation: round(upperPose.rotation + turn.upper) });
+        this.writePose(layer, edit.frame, { rotation: round(pose.rotation + turn.lower) });
       }
     }
 
@@ -2439,6 +2501,8 @@ class ProjectService {
       drawings: layer?.rig?.drawings.length ?? 0,
       sway: layer?.rig?.sway ?? 0,
       bend: layer?.rig?.bend ?? 1,
+      opposite: (layer && this.oppositePart(layer)?.name) ?? null,
+      symmetric: this.symmetric,
       loop: this.isLooping(),
       joints,
       activeKeys: layer?.rig ? (layer.poses || []).map((k) => k.frame) : [],

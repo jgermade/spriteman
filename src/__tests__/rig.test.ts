@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   applyMatrix, bakeDrawing, computeSway, IDENTITY, jointCentre, localMatrix, oppositeName,
   PoseKey, REST_POSE, RigContext, RigLayer, samplePose, solveReach, unbakeEdit, worldMatrix,
@@ -203,6 +203,71 @@ describe('rig editing', () => {
     projectService.pastePose(2, true);
     const rotation = (id: string) => projectService.state.layers.find((l) => l.id === id)!.poses!.find((k) => k.frame === 2)!.rotation;
     expect([rotation(arm), rotation(back)]).toEqual([-20, 30]);
+  });
+
+  describe('mirrored posing', () => {
+    let left: string;
+    let right: string;
+    let handLeft: string;
+    let handRight: string;
+    const part = (name: string, x: number, y: number, parent: string, to = x) => {
+      const id = projectService.addLayer(name);
+      projectService.setPixels(0, points(block(Math.min(x, to), y, Math.max(x, to), y + 1)), '#00ff00', id);
+      projectService.placeJoint(id, 0, { x, y });
+      projectService.setLayerParent(id, parent);
+      return id;
+    };
+    const keys = (id: string) => projectService.state.layers.find((l) => l.id === id)!.poses ?? [];
+    const flipped = (id: string, frame: number) => Object.keys(projectService.getLayerFramePixels(id, frame))
+      .map((k) => k.split(',').map(Number)).map(([x, y]) => `${31 - x},${y}`).sort();
+    const cells = (id: string, frame: number) => Object.keys(projectService.getLayerFramePixels(id, frame)).sort();
+
+    beforeEach(() => {
+      projectService.placeJoint(body, 0, { x: 15, y: 14 });
+      left = part('arm_l', 11, 12, body, 7);
+      right = part('arm_r', 20, 12, body, 24);
+      handLeft = part('hand_l', 7, 12, left, 5);
+      handRight = part('hand_r', 24, 12, right, 26);
+      projectService.setTotalFrames(5);
+    });
+    afterEach(() => projectService.setSymmetric(false));
+
+    it('copies the whole limb in one undoable step, whichever part is active', () => {
+      projectService.setPose(left, 2, { rotation: 90, x: 1, easing: 'easeIn' });
+      projectService.setPose(handLeft, 2, { rotation: -90 });
+      projectService.mirrorLimb(handLeft, 2);
+      expect(keys(right).find((k) => k.frame === 2)).toMatchObject({ rotation: -90, x: -1, easing: 'easeIn' });
+      expect(keys(handRight).find((k) => k.frame === 2)).toMatchObject({ rotation: 90 });
+      expect(cells(right, 2)).toEqual(flipped(left, 2));
+      expect(cells(handRight, 2)).toEqual(flipped(handLeft, 2));
+      projectService.undo();
+      expect(keys(right)).toEqual([]);
+      expect(keys(handRight)).toEqual([]);
+    });
+
+    it('poses both sides at once in symmetric mode, only in what changes', () => {
+      projectService.setPose(right, 0, { y: 3 });
+      projectService.setSymmetric(true);
+      projectService.setPose(left, 0, { rotation: 30 });
+      expect(keys(right)[0]).toMatchObject({ rotation: -30, y: 3 });
+      projectService.deletePoseKey(left, 0);
+      expect(keys(right)).toEqual([]);
+      projectService.setPose(body, 0, { rotation: 10 });
+      expect(keys(left)).toEqual([]);
+    });
+
+    it('mirrors a gesture while it is dragged and undoes both sides together', () => {
+      projectService.setSymmetric(true);
+      projectService.beginPoseEdit(handLeft, 0, 'reach', { x: 5.5, y: 13 });
+      for (const y of [10, 7, 4]) projectService.updatePoseEdit({ x: 7, y });
+      const [upper, lower] = [keys(left)[0].rotation, keys(handLeft)[0].rotation];
+      expect(Math.abs(upper)).toBeGreaterThan(5);
+      expect([keys(right)[0].rotation, keys(handRight)[0].rotation]).toEqual([-upper, -lower]);
+      expect(cells(handRight, 0).length).toBeGreaterThan(0);
+      projectService.finishPoseEdit();
+      projectService.undo();
+      expect([left, right, handLeft, handRight].flatMap(keys)).toEqual([]);
+    });
   });
 
   it('refuses a parent that would close a cycle and moves keys with their frames', () => {

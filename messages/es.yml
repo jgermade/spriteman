@@ -142,6 +142,11 @@ rig:
   rotate: "Rotar: arrastra un sprite alrededor de su articulación"
   reach: "Alcanzar: arrastra un pie o una mano y la extremidad se dobla sola"
   move: "Mover: arrastra un sprite y todo lo que cuelga de él"
+  symmetric: Simetría
+  symmetric_title: "Al posar un sprite se posa también el del otro lado, en espejo. Se emparejan por nombre: brazo_izq y brazo_der, arm_l y arm_r…"
+  mirror: Copiar al otro lado
+  mirror_title: "Copia en espejo la pose de toda la extremidad a {name} y lo que cuelga de ella"
+  mirror_none: "Este sprite no tiene pareja. Ponles nombres como brazo_izq y brazo_der, o arm_l y arm_r"
   parent: Unido a
   no_parent: Nada (sprite independiente)
   hint: "Para animar esta capa como sprite, elige la herramienta de articulación y haz clic en el punto donde gira. En un personaje empieza por el torso: los demás se unen al sprite que tengan debajo."

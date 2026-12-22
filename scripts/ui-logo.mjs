@@ -67,11 +67,8 @@ const pose = async (name, values) => {
     if (field === 'easing') await ui.easing(value); else await ui.field(field, value);
   }
 };
-/** The same turn on both sides of the body. */
-const pair = async (name, rotation) => {
-  await pose(`${name}_l`, { rotation });
-  await pose(`${name}_r`, { rotation: -rotation });
-};
+/** Turns a left part; the symmetric mode of the editor takes care of the right one. */
+const pair = (name, rotation) => pose(`${name}_l`, { rotation });
 const startClip = async (name, frames, loop) => {
   await ui.newClip(name, frames, loop);
   await ui.button('paste');
@@ -98,14 +95,14 @@ await phase('rigging', async () => {
 });
 
 await phase('idle: breathes and blinks (24 frames)', async () => {
+  await ui.button('symmetric');
   await ui.field('frames', 24);
   await ui.button('loop');
   await ui.button('key-all');
   await ui.button('copy');
   await ui.goTo(12);
   await pose('head', { y: 1 });
-  await pose('arm_l', { rotation: -8 });
-  await pose('arm_r', { rotation: 8 });
+  await pair('arm', -8);
   await ui.goTo(17);
   await ui.selectLayer('head');
   await ui.button('drawing-next');
@@ -122,7 +119,7 @@ await phase('intro: lands and opens the circle (18 frames)', async () => {
   await pose('torso', { y: -38, easing: 'easeIn' });
   await pair('arm', 60);
   await pose('ring', { x: 60, scale_x: 5, scale_y: 5, easing: 'step' });
-  for (const name of ['ghost_arm_l', 'ghost_arm_r', 'ghost_leg_l', 'ghost_leg_r']) await pose(name, { scale_x: 5, scale_y: 5 });
+  for (const name of ['ghost_arm_l', 'ghost_leg_l']) await pose(name, { scale_x: 5, scale_y: 5 });
   await ui.goTo(5);
   await ui.button('key-all');
   await pose('torso', { y: 3, scale_x: 115, scale_y: 75 });
@@ -141,7 +138,7 @@ await phase('intro: lands and opens the circle (18 frames)', async () => {
 
 await phase('jacks: both poses trade places (12 frames)', async () => {
   await startClip('jacks', 12, true);
-  for (const name of ['arm', 'ghost_arm', 'leg', 'ghost_leg']) for (const side of ['l', 'r']) await pose(`${name}_${side}`, { easing: 'easeInOut' });
+  for (const name of ['arm', 'ghost_arm', 'leg', 'ghost_leg']) await pose(`${name}_l`, { easing: 'easeInOut' });
   await ui.goTo(6);
   await pair('arm', 38);
   await pair('ghost_arm', -38);
@@ -164,6 +161,7 @@ await phase('wheel: cartwheel inside the circle (16 frames)', async () => {
 
 await phase('wave: says hello (20 frames)', async () => {
   await startClip('wave', 20, true);
+  await ui.button('symmetric');
   await ui.goTo(19);
   await ui.button('paste');
   // The ghost arm repeats the wave two frames late

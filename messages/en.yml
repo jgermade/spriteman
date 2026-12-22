@@ -142,6 +142,11 @@ rig:
   rotate: "Rotate: drag a sprite around its joint"
   reach: "Reach: drag a foot or hand and the limb bends by itself"
   move: "Move: drag a sprite and everything attached to it"
+  symmetric: Symmetry
+  symmetric_title: "Posing a sprite also poses the one on the other side, mirrored. They are paired by name: arm_l and arm_r, arm_left and arm_right…"
+  mirror: Copy to other side
+  mirror_title: "Copies the mirrored pose of the whole limb to {name} and what hangs from it"
+  mirror_none: "This sprite has no pair. Give them names like arm_l and arm_r, or arm_left and arm_right"
   parent: Attached to
   no_parent: Nothing (independent sprite)
   hint: "To animate this layer as a sprite, choose the joint tool and click the point where it turns. For a character start with the torso: the others attach to the sprite underneath."

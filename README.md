@@ -25,6 +25,8 @@ Each layer is a sprite: the head, the sword, one per limb segment, an effect.
    **reach** (drag a foot or hand and the whole limb bends). Frames in between are filled in.
 4. Save work with *Copy pose* / *Paste swapped* (the second half of a run cycle),
    *Cycle*, *Follow-through* (hair, capes) and *New drawing* (turns, smears).
+5. For a character seen from the front, turn on *Symmetry*: posing `arm_l` also poses `arm_r`,
+   mirrored. *Copy to other side* does it once, for a whole limb. Sprites are paired by name.
 
 Painting on any frame retouches the sprite everywhere it is used.
 

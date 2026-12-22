@@ -1150,6 +1150,12 @@
       projectService.setClipLoop(loop);
       afterRigChange();
     },
+    onSetSymmetric: (on: boolean) => projectService.setSymmetric(on),
+    onMirror: () => {
+      const selectedId = projectService.getState().selectedLayerId;
+      if (selectedId) projectService.mirrorLimb(selectedId, selectedFrameIndex);
+      afterRigChange();
+    },
   });
 
   frameStrip = FrameStripComponent.mount(root.querySelector('.framestrip-wrapper'), {
