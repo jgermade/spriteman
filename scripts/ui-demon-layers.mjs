@@ -57,6 +57,18 @@ const CHAIN_R = [
   [6, RAISED], [7, RESTING], [8, RAISED], [9, RESTING], [10, RESTING],
 ];
 
+const [BONE, SKIN, CLAW] = ['#470c24', '#621619', '#983e1d'];
+/**
+ * The wings while the demon turns, by hand: the shapes before and after are too different to
+ * blend. The left one is seen edge-on as it flips; the right one swings up like a fan.
+ */
+const TURN = [
+  [16, 'wing_l', { root: [129, 104], wrist: [119, 89], elbowClaw: [117, 80], hand: [107, 81], handClaw: [102, 74], tip: [100, 104], finger: [109, 113], inner: [118, 119], base: [128, 119] }],
+  [16, 'wing_r', { root: [153, 104], wrist: [165, 87], elbowClaw: [161, 77], hand: [188, 75], handClaw: [189, 64], tip: [213, 97], finger: [190, 112], inner: [174, 117], base: [159, 114] }],
+  [17, 'wing_l', { root: [131, 98], wrist: [118, 78], elbowClaw: [111, 74], hand: [111, 57], handClaw: [104, 53], tip: [119, 33], finger: [128, 62], inner: [131, 81], base: [136, 98] }],
+  [17, 'wing_r', { root: [148, 98], wrist: [154, 76], elbowClaw: [146, 71], hand: [168, 52], handClaw: [162, 42], tip: [203, 47], finger: [197, 82], inner: [181, 98], base: [158, 102] }],
+];
+
 const ui = await EditorDriver.open(url);
 const { page } = ui;
 page.setDefaultTimeout(30000);
@@ -160,6 +172,51 @@ await phase('in-betweens', async () => {
   for (const [name] of LAYERS) {
     await ui.selectLayer(name);
     await ui.button('inbetween-all');
+  }
+});
+
+/** Straight from `a` to `b`, sagging towards `c` in the middle. */
+const sag = (a, b, c, amount) => {
+  const middle = [0, 1].map((i) => (a[i] + b[i]) / 2);
+  return middle.map((value, i) => Math.round(value + (c[i] - value) * amount));
+};
+const pencil = async (color, size, points) => {
+  await ui.useTool('pencil');
+  if (pencil.size !== size) {
+    await page.locator('[data-brush-option="size"]').fill(String(size));
+    ui.count();
+    pencil.size = size;
+  }
+  await ui.stroke(color, points.map(([x, y]) => [x + LEFT, y + TOP]));
+};
+
+await phase('wings in the turn', async () => {
+  // A tip of the horn that the blend left floating.
+  await ui.goTo(16);
+  await ui.selectLayer('head');
+  await ui.useTool('selection');
+  await ui.drag([[133 + LEFT, 85 + TOP], [141 + LEFT, 97 + TOP]]);
+  await ui.click('[data-selection-action="delete"]');
+  for (const [frame, name, w] of TURN) {
+    await ui.goTo(frame);
+    await ui.selectLayer(name);
+    await ui.useTool('selection');
+    await ui.drag([[0.5, 0.5], [255.5, 255.5]]);
+    await ui.click('[data-selection-action="delete"]');
+    const middle = [0, 1].map((i) => Math.round((w.wrist[i] + w.hand[i] + w.finger[i] + w.inner[i]) / 4));
+    await pencil(SKIN, 1, [w.root, w.wrist, w.hand, w.tip, sag(w.tip, w.finger, w.hand, 0.2), w.finger,
+      sag(w.finger, w.inner, w.wrist, 0.2), w.inner, sag(w.inner, w.base, w.wrist, 0.2), w.base, w.root]);
+    await ui.fill(SKIN, [middle[0] + LEFT, middle[1] + TOP]);
+    // Out and back along each finger, so the whole skeleton is one stroke, claws included.
+    const claws = [[w.wrist, w.elbowClaw], [w.hand, w.handClaw]].map(([from, to]) => sag(from, to, to, 0.4));
+    await pencil(BONE, 3, [w.root, w.wrist, w.hand]);
+    await pencil(BONE, 2, [w.hand, w.tip, w.hand, claws[1], w.hand, w.finger, w.hand, w.wrist, claws[0], w.wrist, w.inner]);
+    await pencil(BONE, 1, [sag(w.tip, w.finger, w.hand, 0.2), sag(w.tip, w.finger, w.hand, 0.5)]);
+    await pencil(BONE, 1, [sag(w.finger, w.inner, w.wrist, 0.2), sag(w.finger, w.inner, w.hand, 0.5)]);
+    if (name === 'wing_r') {
+      await pencil(CLAW, 1, [w.wrist, claws[0]]);
+      await pencil(CLAW, 1, [w.hand, claws[1]]);
+    }
   }
 });
 

@@ -75,7 +75,8 @@ to make room, and **Fill the whole clip**. `scripts/ui-demon.mjs` does it with a
 
 A flat picture blends better in parts. The **lasso** moves what you draw around to another
 layer, optionally one colour only, on every frame, and filling the gap it leaves.
-`scripts/ui-demon-layers.mjs` separates the same demon into seven layers in 186 actions:
+`scripts/ui-demon-layers.mjs` separates the same demon into seven layers and
+redraws the wings by hand in the two frames where they turn, in 271 actions:
 
 ![The demon in layers and its in-betweens](examples/demon-layers.gif)
 
