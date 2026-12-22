@@ -20,7 +20,8 @@
   onPoseMove,
   onPoseEnd
 }" type="text/typescript">
-  const { getFloodFillPixels, getLinePixels, getShapePixels, getTouchDistance, getTouchMidpoint, parsePixelKey } = await import('../helpers/canvas.helper');
+  const { getFloodFillPixels, getShapePixels, getTouchDistance, getTouchMidpoint, parsePixelKey } = await import('../helpers/canvas.helper');
+  const { BrushStroke, stampPixels } = await import('../helpers/brush.helper');
 
   let curZoom = canvasService.getZoom();
   type PaintTool = 'pencil' | 'fill' | 'picker' | 'line' | 'rectangle' | 'circle' | 'triangle' | 'selection' | 'replace'
@@ -77,8 +78,9 @@
     let isPosing = false;
     let isPainting = false;
     let currentPaintColor = '#000000';
-    let lastPaintedPixel: { x: number; y: number } | null = null;
-    let currentStrokePixels: Array<{ x: number; y: number }> = [];
+    let stroke: InstanceType<typeof BrushStroke> | null = null;
+    // What the preview covered, to give it back when a pixel leaves the stroke.
+    const strokeOriginals = new Map<string, string | null>();
     let dragStart: { x: number; y: number } | null = null;
     let dragEnd: { x: number; y: number } | null = null;
     let movingSelection = false;
@@ -88,6 +90,12 @@
 
     // Touch gesture state
     let isTwoFingerGesture = false;
+    let isTouchActive = false;
+    // Pen state: while it is in use, touches are the hand resting on the screen.
+    let isPenDown = false;
+    let lastPenTime = -Infinity;
+    const PALM_DELAY = 700;
+    const isPalm = () => isPenDown || performance.now() - lastPenTime < PALM_DELAY;
     let initialTouchDistance = 0;
     let initialTouchZoom = 6;
     let lastTouchMidpoint: { x: number; y: number } | null = null;
@@ -203,9 +211,27 @@
       canvasService.resetView(cssWidth, cssHeight);
     };
 
-    const paintPixelAt = (x: number, y: number) => {
-      currentStrokePixels.push({ x, y });
-      canvasService.paintPixel(x, y, currentPaintColor === '__eraser__' ? null : currentPaintColor);
+    const previewStroke = ({ add, remove }: { add: Array<{ x: number; y: number }>; remove: Array<{ x: number; y: number }> }) => {
+      for (const { x, y } of remove) canvasService.paintPixel(x, y, strokeOriginals.get(`${x},${y}`) ?? null);
+      for (const { x, y } of add) {
+        if (!isOnCanvas({ x, y })) continue;
+        const key = `${x},${y}`;
+        if (!strokeOriginals.has(key)) strokeOriginals.set(key, canvasService.getFramePixels()[key] ?? null);
+        canvasService.paintPixel(x, y, currentPaintColor === '__eraser__' ? null : currentPaintColor);
+      }
+    };
+
+    const isOnCanvas = ({ x, y }: { x: number; y: number }) => {
+      const { width, height } = canvasService.getCanvasSize();
+      return x >= 0 && y >= 0 && x < width && y < height;
+    };
+
+    const startStroke = (point: { x: number; y: number }, color: string, pressure: number | null, brush = canvasService.getBrush()) => {
+      currentPaintColor = color;
+      isPainting = true;
+      strokeOriginals.clear();
+      stroke = new BrushStroke(brush);
+      previewStroke(stroke.moveTo(point, pressure));
     };
 
     const fillAt = (pixel: { x: number; y: number }, color: string) => {
@@ -240,7 +266,7 @@
       updateCursor();
     };
 
-    const startTool = (pixel: { x: number; y: number }, color: string) => {
+    const startTool = (pixel: { x: number; y: number }, color: string, point = { x: pixel.x + 0.5, y: pixel.y + 0.5 }, pressure: number | null = null) => {
       if (isAllLayersSelected?.() && activeTool !== 'picker' && activeTool !== 'replace') return;
       currentPaintColor = color;
       if (activeTool === 'picker') {
@@ -262,10 +288,7 @@
         dragEnd = pixel;
         requestPaint();
       } else {
-        isPainting = true;
-        lastPaintedPixel = pixel;
-        currentStrokePixels = [];
-        paintPixelAt(pixel.x, pixel.y);
+        startStroke(point, color, pressure);
       }
     };
 
@@ -354,25 +377,33 @@
       }
     };
 
-    const paintLineTo = (pixel: { x: number; y: number }) => {
-      const points = lastPaintedPixel
-        ? getLinePixels(lastPaintedPixel.x, lastPaintedPixel.y, pixel.x, pixel.y)
-        : [pixel];
-      for (const point of points) {
-        paintPixelAt(point.x, point.y);
-      }
-      lastPaintedPixel = pixel;
+    const commitStroke = () => {
+      if (!isPainting || !stroke) return;
+      isPainting = false;
+      previewStroke(stroke.finish());
+      const pixels = stroke.pixels().filter(isOnCanvas);
+      stroke = null;
+      if (pixels.length > 0) onPaintStroke?.(pixels, currentPaintColor);
     };
 
-    const commitStroke = () => {
+    /** Drops a stroke that turned out to be a gesture or a resting hand. */
+    const cancelStroke = () => {
       if (!isPainting) return;
       isPainting = false;
-      if (currentStrokePixels.length > 0) {
-        onPaintStroke?.(currentStrokePixels, currentPaintColor);
-        currentStrokePixels = [];
+      stroke = null;
+      for (const [key, color] of strokeOriginals) {
+        const point = parsePixelKey(key);
+        if (point) canvasService.paintPixel(point.x, point.y, color);
       }
-      lastPaintedPixel = null;
     };
+
+    /** The brush footprint follows the pointer while hovering with the pencil. */
+    const updateBrushCursor = () => {
+      const { kind, size } = canvasService.getBrush();
+      canvasService.setCursorShape(activeTool === 'pencil' && kind !== 'clean' && size > 1
+        ? stampPixels({ x: 0, y: 0 }, size, kind === 'square') : null);
+    };
+    updateBrushCursor();
 
     // Match the backing store to the element size, at device resolution.
     const resizeObserver = new ResizeObserver((entries) => {
@@ -471,11 +502,16 @@
       'touchstart',
       (e: TouchEvent) => {
         refreshViewRect();
+        if (isPalm() || (e.changedTouches[0] as any)?.touchType === 'stylus') {
+          e.preventDefault();
+          return;
+        }
+        isTouchActive = true;
         if (e.touches.length === 2) {
           e.preventDefault();
           isTwoFingerGesture = true;
           endPose();
-          isPainting = false;
+          cancelStroke();
           dragStart = null;
           dragEnd = null;
           initialTouchDistance = getTouchDistance(e.touches[0], e.touches[1]);
@@ -500,6 +536,10 @@
     root.addEventListener(
       'touchmove',
       (e: TouchEvent) => {
+        if (!isTouchActive) {
+          e.preventDefault();
+          return;
+        }
         if (isTwoFingerGesture && e.touches.length === 2) {
           e.preventDefault();
           const currentDist = getTouchDistance(e.touches[0], e.touches[1]);
@@ -520,10 +560,7 @@
           moveArtworkTo(e.touches[0].clientX, e.touches[0].clientY);
         } else if (isPainting && e.touches.length === 1) {
           e.preventDefault();
-          const pixel = canvasService.getSpritePixelAtPointer(e.touches[0].clientX, e.touches[0].clientY, viewRect);
-          if (pixel) {
-            paintLineTo(pixel);
-          }
+          previewStroke(stroke!.moveTo(canvasService.getSpritePointAtPointer(e.touches[0].clientX, e.touches[0].clientY, viewRect)));
         } else if (dragStart && e.touches.length === 1) {
           e.preventDefault();
           const pixel = canvasService.getSpritePixelAtPointer(e.touches[0].clientX, e.touches[0].clientY, viewRect);
@@ -534,6 +571,8 @@
     );
 
     const endTouch = () => {
+      if (!isTouchActive) return;
+      isTouchActive = false;
       endPose();
       if (isMovingLayer) { isMovingLayer = false; onTranslateLayer?.(0, 0, true); }
       if (isDraggingLoosePixel) {
@@ -563,15 +602,39 @@
       { passive: false, signal: teardown.signal }
     );
 
-    // Mouse interactions
-    root.addEventListener('mousedown', (e: MouseEvent) => {
+    // Mouse and pen interactions. Fingers have their own gestures above.
+    const PEN_ERASER = 5;
+    const pressureOf = (e: PointerEvent) => (e.pointerType === 'pen' ? e.pressure : null);
+    root.addEventListener('mousedown', (e: MouseEvent) => e.preventDefault(), listen);
+    root.addEventListener('pointerdown', (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
       refreshViewRect();
+      if (e.pointerType === 'pen') {
+        isPenDown = true;
+        // The hand often lands before the pen: undo what it had started.
+        if (isTouchActive) {
+          cancelStroke();
+          dragStart = null;
+          dragEnd = null;
+          endTouch();
+        }
+      }
       isMouseDown = true;
       isShiftHeld = e.shiftKey;
       isCtrlHeld = e.ctrlKey;
       isCmdHeld = e.metaKey;
       isAltHeld = e.altKey;
       updateModeButtons();
+
+      // The other end of the pen erases whatever tool is selected.
+      if (e.button === PEN_ERASER) {
+        const point = canvasService.getSpritePointAtPointer(e.clientX, e.clientY, viewRect);
+        const brush = canvasService.getBrush();
+        if (!isAllLayersSelected?.()) {
+          startStroke(point, '__eraser__', pressureOf(e), brush.kind === 'dither' ? { ...brush, kind: 'round' } : brush);
+        }
+        return;
+      }
 
       // Reference editing owns the primary pointer gesture while active.
       if (!isAllLayersSelected?.() && canvasService.isPivotMode() && e.button === 0) {
@@ -604,12 +667,15 @@
         if (pixel) {
           if (e.button === 0 && startMove(pixel, e.clientX, e.clientY)) return;
           const colors = canvasService.getColors();
-          startTool(pixel, e.button === 2 ? colors.secondary : colors.primary);
+          startTool(pixel, e.button === 2 ? colors.secondary : colors.primary,
+            canvasService.getSpritePointAtPointer(e.clientX, e.clientY, viewRect), pressureOf(e));
         }
       }
     }, listen);
 
-    window.addEventListener('mousemove', (e: MouseEvent) => {
+    window.addEventListener('pointermove', (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      if (e.pointerType === 'pen') lastPenTime = performance.now();
       isShiftHeld = e.shiftKey;
       isCtrlHeld = e.ctrlKey;
       isCmdHeld = e.metaKey;
@@ -648,11 +714,12 @@
       }
 
       if (isPainting) {
-        const pixel = canvasService.getSpritePixelAtPointer(e.clientX, e.clientY, viewRect);
-        if (pixel && (!lastPaintedPixel || lastPaintedPixel.x !== pixel.x || lastPaintedPixel.y !== pixel.y)) {
-          paintLineTo(pixel);
-          canvasService.setHoverPixel(pixel);
+        // The browser groups fast movements in one event; all their points shape the curve.
+        const points = e.getCoalescedEvents?.() ?? [];
+        for (const at of points.length ? points : [e]) {
+          previewStroke(stroke!.moveTo(canvasService.getSpritePointAtPointer(at.clientX, at.clientY, viewRect), pressureOf(at)));
         }
+        canvasService.setHoverPixel(canvasService.getSpritePixelAtPointer(e.clientX, e.clientY, viewRect));
         return;
       }
 
@@ -671,7 +738,8 @@
       updateCursor();
     }, listen);
 
-    root.addEventListener('mouseleave', () => {
+    root.addEventListener('pointerleave', (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
       if (isDraggingReference) {
         isDraggingReference = false;
         onMoveReference?.(draggedReferenceCurrent.x, draggedReferenceCurrent.y, true, true, referenceDragStartedExisting);
@@ -692,7 +760,12 @@
       canvasService.setHoveredReference(null);
     }, listen);
 
-    window.addEventListener('mouseup', () => {
+    const endPointer = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      if (e.pointerType === 'pen') {
+        isPenDown = false;
+        lastPenTime = performance.now();
+      }
       isMouseDown = false;
       endPose();
       if (isDraggingReference) {
@@ -724,13 +797,17 @@
       commitStroke();
       finishTool();
       updateCursor();
-    }, listen);
+    };
+    window.addEventListener('pointerup', endPointer, listen);
+    window.addEventListener('pointercancel', endPointer, listen);
 
     root.addEventListener('contextmenu', (e: MouseEvent) => {
       e.preventDefault();
     }, listen);
 
     root.addEventListener('dblclick', () => {
+      // Two quick dabs of the pen are drawing, not a request to move the view.
+      if (performance.now() - lastPenTime < PALM_DELAY) return;
       handleResetView();
     }, listen);
 
@@ -794,6 +871,7 @@
       }
       closeShapeMenu();
       onPoseToolChange?.(POSE_TOOLS.includes(tool));
+      updateBrushCursor();
       updateCursor();
       requestPaint();
     };
@@ -801,6 +879,7 @@
       const button = (e.target as Element).closest<HTMLButtonElement>('[data-paint-tool]');
       if (button) selectTool(button.dataset.paintTool as PaintTool);
     }, listen);
+    toolHost?.addEventListener('brushchange', updateBrushCursor, listen);
     shapeTrigger?.addEventListener('click', () => selectTool(lastShape), listen);
     shapeToggle?.addEventListener('click', () => {
       if (!shapeMenu) return;

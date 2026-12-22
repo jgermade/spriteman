@@ -47,3 +47,11 @@ References, all CC0:
 [Knight Hero Platformer Animation Pack](https://opengameart.org/content/knight-hero-platformer-animation-pack) by PixiVan,
 [Pixel art sword slash effect](https://opengameart.org/content/pixel-art-sword-slash-effect) by tbbk and
 [Dust Animation](https://opengameart.org/content/dust-animation).
+
+## Drawing with a pen tablet
+
+- Brushes: round, square, clean line (1 px, no double corners or tremor) and dither.
+- Pressure changes the width, or the density when dithering. The chosen size is the maximum.
+- The eraser end of the pen erases with any tool selected. The side button paints with the
+  right colour. `[` and `]` change the brush size, so they can be assigned to tablet keys.
+- While the pen is in use, touches are ignored, so the hand can rest on the screen.

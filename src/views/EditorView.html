@@ -16,6 +16,8 @@
   const CanvasStageComponent = _d(await import('../components/CanvasStage.html'));
   const FrameStripComponent = _d(await import('../components/FrameStrip.html'));
   const HierarchyTreeComponent = _d(await import('../components/HierarchyTree.html'));
+  const BrushPanelComponent = _d(await import('../components/BrushPanel.html'));
+  const { MAX_BRUSH_SIZE } = await import('../helpers/brush.helper');
   const RigPanelComponent = _d(await import('../components/RigPanel.html'));
   const PixelPaletteComponent = _d(await import('../components/PixelPalette.html'));
   const ProjectModalComponent = _d(await import('../components/ProjectModal.html'));
@@ -56,6 +58,7 @@
   let rigPanel: any;
   let isPoseTool = false;
   let pixelPalette: any;
+  let brushPanel: any;
   let projectModal: any;
   let textModal: any;
   let exportModal: any;
@@ -200,6 +203,12 @@
     pixelPalette.data.primaryColor = pixelPalette.data.secondaryColor;
     pixelPalette.data.secondaryColor = temp;
     canvasService.setColors(pixelPalette.data.primaryColor, pixelPalette.data.secondaryColor);
+  };
+
+  const changeBrush = (change: any): void => {
+    const brush = canvasService.setBrush(change);
+    if (brushPanel?.data) brushPanel.data.brush = { ...brush };
+    root.dispatchEvent(new CustomEvent('brushchange'));
   };
 
   const paintScope = (): 'active' | 'all' => allLayersSelected ? 'all' : 'active';
@@ -714,6 +723,12 @@
         selectedFrameIndex = newIdx;
         animationService.seek(newIdx);
         saveCurrentProject();
+        return;
+      }
+
+      // Brush size: the keys tablets usually assign to their buttons
+      if (e.key === '[' || e.key === ']') {
+        changeBrush({ size: canvasService.getBrush().size + (e.key === ']' ? 1 : -1) });
         return;
       }
 
@@ -1280,6 +1295,18 @@
   });
 
 
+  brushPanel = BrushPanelComponent.mount(root.querySelector('.brush-wrapper'), {
+    t,
+    Icon,
+    brush: { ...canvasService.getBrush() },
+    maxSize: MAX_BRUSH_SIZE,
+    onChange: (change: any) => {
+      changeBrush(change);
+      const pencil = root.querySelector<HTMLButtonElement>('[data-paint-tool="pencil"]');
+      if (pencil?.getAttribute('aria-pressed') !== 'true') pencil?.click();
+    },
+  });
+
   pixelPalette = PixelPaletteComponent.mount(root.querySelector('.palette-wrapper'), {
     t,
     primaryColor: '#000000',
@@ -1485,6 +1512,7 @@
               </div>
             </div>
           </div>
+          <div class="brush-wrapper"></div>
           <label class="paint-option"><input type="checkbox" class="shape-filled" />{{ t('canvas.filled') }}</label>
           <div class="paint-actions selection-tools" role="group" :aria-label="t('canvas.selection')">
             <button type="button" class="btn-paint-tool" data-paint-tool="selection" aria-pressed="false" :title="t('canvas.selection')" :aria-label="t('canvas.selection')"><Icon name="scan" :size="16" /></button>

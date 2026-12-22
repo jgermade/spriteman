@@ -50,6 +50,18 @@ canvas:
   move_mode: Move
   move_mode_title: "Move instead of paint (Ctrl)"
 
+brush:
+  title: Brush
+  round: Round brush
+  square: Square brush
+  clean: "Clean line: 1 px, no double corners or tremor"
+  dither: "Dither: alternating dots for shading"
+  size: Size
+  size_title: "Brush size ([ and ] keys)"
+  pressure: Pressure changes width
+  pressure_density: Pressure changes density
+  pressure_title: "With a pen tablet: the chosen size is the one reached at full pressure"
+
 timeline:
   play: Play
   pause: Pause

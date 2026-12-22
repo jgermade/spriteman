@@ -11,6 +11,7 @@
  * The drawing context is expected to be scaled by `devicePixelRatio` by the caller, so
  * every coordinate here is in CSS pixels.
  */
+import { BrushSettings, normalizeBrush } from '../helpers/brush.helper';
 import {
   buildClusterOutline,
   composePixelBuffer,
@@ -56,6 +57,16 @@ const GRID_MIN_ZOOM = 4;
 
 const createBuffer = (): HTMLCanvasElement => document.createElement('canvas');
 
+const BRUSH_KEY = 'spritemotion.brush';
+
+const loadBrush = (): BrushSettings => {
+  try {
+    return normalizeBrush(JSON.parse(localStorage.getItem(BRUSH_KEY) || 'null'));
+  } catch {
+    return normalizeBrush(null);
+  }
+};
+
 class CanvasService {
   private zoom: number = 6;
   private panX: number = 0;
@@ -77,6 +88,9 @@ class CanvasService {
   private activeReferenceEndpoint: 'start' | 'end' | null = null;
   private isSettingPivot: boolean = false;
   private rigOverlay: RigOverlay | null = null;
+  private brush: BrushSettings = loadBrush();
+  /** Offsets of the brush shown under the pointer, or null for a single pixel. */
+  private cursorShape: Array<{ x: number; y: number }> | null = null;
 
   // Offscreen buffers at sprite resolution, rebuilt only when their source changes.
   private spriteBuffer: HTMLCanvasElement | null = null;
@@ -290,6 +304,24 @@ class CanvasService {
       this.framePixels[key] = color;
     }
     this.spriteDirty = true;
+    this.notify();
+  }
+
+  public getBrush(): BrushSettings {
+    return this.brush;
+  }
+
+  /** The brush is a preference of whoever is drawing, so it outlives the project. */
+  public setBrush(change: Partial<BrushSettings>): BrushSettings {
+    this.brush = normalizeBrush({ ...this.brush, ...change });
+    try {
+      localStorage.setItem(BRUSH_KEY, JSON.stringify(this.brush));
+    } catch { /* private browsing: it lasts for this visit */ }
+    return this.brush;
+  }
+
+  public setCursorShape(shape: Array<{ x: number; y: number }> | null): void {
+    this.cursorShape = shape;
     this.notify();
   }
 
@@ -585,6 +617,19 @@ class CanvasService {
     }
 
     const hoverColor = this.primaryColor === ERASER ? 'rgba(239, 68, 68, 0.5)' : this.primaryColor;
+    if (this.cursorShape) {
+      const { x, y } = this.hoverPixel;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(origin.x, origin.y, boardW, boardH);
+      ctx.clip();
+      ctx.fillStyle = hoverColor;
+      ctx.globalAlpha = 0.45;
+      for (const p of this.cursorShape) {
+        ctx.fillRect(origin.x + (x + p.x) * this.zoom, origin.y + (y + p.y) * this.zoom, this.zoom, this.zoom);
+      }
+      ctx.restore();
+    }
     drawPixelCursor(ctx, origin.x, origin.y, this.hoverPixel.x, this.hoverPixel.y, this.zoom, hoverColor);
   }
 }

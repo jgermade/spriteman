@@ -1,0 +1,20 @@
+<script :setup="{ t, Icon, brush, maxSize, onChange }" type="text/typescript">
+  const KINDS = ['round', 'square', 'clean', 'dither'];
+  $: current = brush || { kind: 'round', size: 1, pressure: true };
+  $: fixedSize = current.kind === 'clean';
+</script>
+
+<div class="brush-panel" role="group" :aria-label="t('brush.title')">
+  <div class="paint-tools">
+    <button :each="kind in KINDS" :key="kind" type="button" class="btn-paint-tool" :class="{ 'is-active': current.kind === kind }"
+      :data-brush="kind" :aria-pressed="String(current.kind === kind)" :title="t('brush.' + kind)" :aria-label="t('brush.' + kind)"
+      @click="onChange?.({ kind })"><Icon :name="'brush-' + kind" :size="16" /></button>
+  </div>
+  <label class="brush-size" :title="t('brush.size_title')">{{ t('brush.size') }}
+    <input type="range" min="1" :max="String(maxSize || 16)" step="1" data-brush-option="size" :value="String(fixedSize ? 1 : current.size)" :disabled="fixedSize"
+      @input="onChange?.({ size: parseInt($event.target.value, 10) })" />
+    <output>{{ fixedSize ? 1 : current.size }} px</output>
+  </label>
+  <label class="paint-option" :title="t('brush.pressure_title')"><input type="checkbox" data-brush-option="pressure" :checked="current.pressure" :disabled="fixedSize"
+      @change="onChange?.({ pressure: $event.target.checked })" />{{ current.kind === 'dither' ? t('brush.pressure_density') : t('brush.pressure') }}</label>
+</div>

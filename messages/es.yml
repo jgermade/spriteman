@@ -50,6 +50,18 @@ canvas:
   move_mode: Mover
   move_mode_title: "Mover en vez de pintar (Ctrl)"
 
+brush:
+  title: Pincel
+  round: Pincel redondo
+  square: Pincel cuadrado
+  clean: "Línea limpia: 1 px, sin esquinas dobles ni temblor"
+  dither: "Tramado: puntos alternos para sombrear"
+  size: Tamaño
+  size_title: "Tamaño del pincel (teclas [ y ])"
+  pressure: La presión cambia el grosor
+  pressure_density: La presión cambia la densidad
+  pressure_title: "Con una tableta: el tamaño elegido es el que se alcanza apretando del todo"
+
 timeline:
   play: Reproducir
   pause: Pausa
