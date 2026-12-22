@@ -220,6 +220,24 @@ await phase('wings in the turn', async () => {
   }
 });
 
+await phase('fire starting', async () => {
+  const [MID, BRIGHT, DARK] = SKULL_CYAN;
+  await ui.selectLayer('fire');
+  // Each frame needs a drawing of its own: until here they all share an empty one. The
+  // later frame goes first because a new drawing starts as a copy of the one before.
+  await ui.goTo(17);
+  await ui.button('drawing-add');
+  await pencil(DARK, 2, [[127, 111], [120, 117], [115, 122], [120, 116], [111, 118]]);
+  await pencil(MID, 3, [[132, 108], [123, 111], [116, 118], [121, 112], [110, 114], [120, 111], [114, 108]]);
+  await pencil(BRIGHT, 2, [[133, 108], [124, 110], [118, 115], [122, 111], [115, 112]]);
+  await pencil(MID, 1, [[106, 110], [107, 109]]);
+  await ui.goTo(16);
+  await ui.button('drawing-add');
+  await pencil(MID, 1, [[141, 109], [145, 109], [143, 109], [143, 107], [143, 111]]);
+  await pencil(BRIGHT, 1, [[143, 109], [144, 109]]);
+  await pencil(DARK, 1, [[139, 112]]);
+});
+
 await phase('export', async () => {
   await ui.exportProject(output);
   await ui.click('#btn-menu-export');
