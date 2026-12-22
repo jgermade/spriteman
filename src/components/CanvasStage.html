@@ -14,12 +14,18 @@
   onTranslateLayer,
   onStartMovePixel,
   onMovePixel,
-  onZoomChange
+  onZoomChange,
+  onPoseToolChange,
+  onPoseStart,
+  onPoseMove,
+  onPoseEnd
 }" type="text/typescript">
   const { getFloodFillPixels, getLinePixels, getShapePixels, getTouchDistance, getTouchMidpoint, parsePixelKey } = await import('../helpers/canvas.helper');
 
   let curZoom = canvasService.getZoom();
-  type PaintTool = 'pencil' | 'fill' | 'picker' | 'line' | 'rectangle' | 'circle' | 'triangle' | 'selection' | 'replace';
+  type PaintTool = 'pencil' | 'fill' | 'picker' | 'line' | 'rectangle' | 'circle' | 'triangle' | 'selection' | 'replace'
+    | 'joint' | 'rotate' | 'reach' | 'move-part';
+  const POSE_TOOLS = ['joint', 'rotate', 'reach', 'move-part'];
   let activeTool: PaintTool = 'pencil';
 
   // Assigned once the stage is mounted; releases every window listener it registered.
@@ -68,6 +74,7 @@
     let referenceDragMoved = false;
     let referenceDragStartedExisting = false;
 
+    let isPosing = false;
     let isPainting = false;
     let currentPaintColor = '#000000';
     let lastPaintedPixel: { x: number; y: number } | null = null;
@@ -166,7 +173,7 @@
 
     const updateCursor = () => {
       let next = activeTool === 'fill' ? 'cell' : activeTool === 'picker' ? 'copy' : 'crosshair';
-      if (isDraggingReference) {
+      if (isDraggingReference || isPosing) {
         next = 'grabbing';
       } else if (isMovingLayer) {
         next = 'grabbing';
@@ -174,6 +181,8 @@
         next = 'grabbing';
       } else if (isSpaceHeld || isMousePanning) {
         next = isMousePanning ? 'grabbing' : 'grab';
+      } else if (POSE_TOOLS.includes(activeTool)) {
+        next = activeTool === 'joint' ? 'crosshair' : 'grab';
       } else if (movesArtwork() && activeTool === 'selection') {
         next = 'move';
       } else if (movesArtwork() && targetsLayer()) {
@@ -215,6 +224,21 @@
       const point = parsePixelKey(key);
       return point && withinSelection(point);
     }));
+
+    /** Pose tools work on whole parts and may start or end outside the artboard. */
+    const startPose = (clientX: number, clientY: number): boolean => {
+      if (!POSE_TOOLS.includes(activeTool) || isAllLayersSelected?.()) return false;
+      isPosing = onPoseStart?.(activeTool, canvasService.getSpritePointAtPointer(clientX, clientY, viewRect)) === true;
+      updateCursor();
+      return true;
+    };
+
+    const endPose = () => {
+      if (!isPosing) return;
+      isPosing = false;
+      onPoseEnd?.();
+      updateCursor();
+    };
 
     const startTool = (pixel: { x: number; y: number }, color: string) => {
       if (isAllLayersSelected?.() && activeTool !== 'picker' && activeTool !== 'replace') return;
@@ -436,6 +460,7 @@
       isMousePanning = false;
       isSpaceHeld = false;
       isDraggingLoosePixel = false;
+      endPose();
       updateModeButtons();
       updateCursor();
       requestPaint();
@@ -449,6 +474,7 @@
         if (e.touches.length === 2) {
           e.preventDefault();
           isTwoFingerGesture = true;
+          endPose();
           isPainting = false;
           dragStart = null;
           dragEnd = null;
@@ -456,6 +482,10 @@
           initialTouchZoom = canvasService.getZoom();
           lastTouchMidpoint = getTouchMidpoint(e.touches[0], e.touches[1]);
         } else if (e.touches.length === 1 && !isTwoFingerGesture) {
+          if (startPose(e.touches[0].clientX, e.touches[0].clientY)) {
+            e.preventDefault();
+            return;
+          }
           const pixel = canvasService.getSpritePixelAtPointer(e.touches[0].clientX, e.touches[0].clientY, viewRect);
           if (pixel) {
             if (!startMove(pixel, e.touches[0].clientX, e.touches[0].clientY)) {
@@ -482,6 +512,9 @@
             canvasService.pan(currentMid.x - lastTouchMidpoint.x, currentMid.y - lastTouchMidpoint.y);
           }
           lastTouchMidpoint = currentMid;
+        } else if (isPosing && e.touches.length === 1) {
+          e.preventDefault();
+          onPoseMove?.(canvasService.getSpritePointAtPointer(e.touches[0].clientX, e.touches[0].clientY, viewRect));
         } else if ((isMovingLayer || isDraggingLoosePixel) && e.touches.length === 1) {
           e.preventDefault();
           moveArtworkTo(e.touches[0].clientX, e.touches[0].clientY);
@@ -501,6 +534,7 @@
     );
 
     const endTouch = () => {
+      endPose();
       if (isMovingLayer) { isMovingLayer = false; onTranslateLayer?.(0, 0, true); }
       if (isDraggingLoosePixel) {
         isDraggingLoosePixel = false;
@@ -565,6 +599,7 @@
 
       if (e.button === 0 || e.button === 2) {
         e.preventDefault();
+        if (startPose(e.clientX, e.clientY)) return;
         const pixel = canvasService.getSpritePixelAtPointer(e.clientX, e.clientY, viewRect);
         if (pixel) {
           if (e.button === 0 && startMove(pixel, e.clientX, e.clientY)) return;
@@ -580,6 +615,11 @@
       isCmdHeld = e.metaKey;
       isAltHeld = e.altKey;
       updateModeButtons();
+
+      if (isPosing) {
+        onPoseMove?.(canvasService.getSpritePointAtPointer(e.clientX, e.clientY, viewRect));
+        return;
+      }
 
       if (isDraggingReference) {
         const pixel = canvasService.getSpritePixelAtPointer(e.clientX, e.clientY, viewRect);
@@ -654,6 +694,7 @@
 
     window.addEventListener('mouseup', () => {
       isMouseDown = false;
+      endPose();
       if (isDraggingReference) {
         isDraggingReference = false;
         onMoveReference?.(
@@ -713,7 +754,9 @@
       }, listen);
     });
 
-    const toolButtons = root.closest('.app-container')?.querySelectorAll<HTMLButtonElement>('[data-paint-tool]');
+    // Tool buttons live in panels that may mount after the stage, so they are looked up
+    // when needed and their clicks are caught on the shared container.
+    const toolHost = root.closest<HTMLElement>('.app-container');
     const shapePicker = root.closest('.app-container')?.querySelector<HTMLElement>('.shape-picker');
     const shapeTrigger = shapePicker?.querySelector<HTMLButtonElement>('.shape-trigger');
     const shapeToggle = shapePicker?.querySelector<HTMLButtonElement>('.shape-menu-toggle');
@@ -729,7 +772,7 @@
       dragEnd = null;
       selection = null;
       activeTool = tool;
-      toolButtons?.forEach((toolButton) => {
+      toolHost?.querySelectorAll<HTMLButtonElement>('[data-paint-tool]').forEach((toolButton) => {
         const selected = toolButton.dataset.paintTool === tool;
         toolButton.classList.toggle('is-active', selected);
         toolButton.setAttribute('aria-pressed', String(selected));
@@ -750,15 +793,14 @@
         shapeTrigger.setAttribute('aria-pressed', String(isShape));
       }
       closeShapeMenu();
+      onPoseToolChange?.(POSE_TOOLS.includes(tool));
       updateCursor();
       requestPaint();
     };
-    toolButtons?.forEach((button) => {
-      button.addEventListener('click', (e) => {
-        e.stopPropagation();
-        selectTool(button.dataset.paintTool as PaintTool);
-      }, listen);
-    });
+    toolHost?.addEventListener('click', (e) => {
+      const button = (e.target as Element).closest<HTMLButtonElement>('[data-paint-tool]');
+      if (button) selectTool(button.dataset.paintTool as PaintTool);
+    }, listen);
     shapeTrigger?.addEventListener('click', () => selectTool(lastShape), listen);
     shapeToggle?.addEventListener('click', () => {
       if (!shapeMenu) return;

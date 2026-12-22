@@ -1,0 +1,258 @@
+/**
+ * Drives the editor the way a person does: every method is one or more real mouse or
+ * keyboard actions, and each one is counted. Application state is only ever *read*, to
+ * know where things are on screen; nothing is written through it.
+ */
+import { createRequire } from 'node:module';
+
+const load = () => {
+  // Playwright is not a project dependency: use a local install or a global one.
+  for (const base of [import.meta.url, 'file:///']) {
+    try { return createRequire(base)('playwright'); } catch { /* try the next one */ }
+  }
+  throw new Error('This script needs Playwright: npm install --no-save playwright');
+};
+
+export class EditorDriver {
+  counts = {};
+  phase = 'setup';
+  tool = 'pencil';
+  primary = null;
+  secondary = null;
+  frame = 0;
+  errors = [];
+
+  static async open(url) {
+    const driver = new EditorDriver();
+    driver.browser = await load().chromium.launch();
+    driver.page = await driver.browser.newPage({ viewport: { width: 1500, height: 1250 }, acceptDownloads: true });
+    driver.page.on('pageerror', (error) => driver.errors.push(error.message));
+    driver.page.on('console', (message) => { if (message.type() === 'error') driver.errors.push(message.text()); });
+    driver.page.setDefaultTimeout(5000);
+    await driver.page.goto(url);
+    await driver.page.waitForSelector('#welcome-btn-create');
+    return driver;
+  }
+
+  count(amount = 1) { this.counts[this.phase] = (this.counts[this.phase] || 0) + amount; }
+
+  async click(selector, options) {
+    await this.page.locator(selector).first().click(options);
+    this.count();
+  }
+
+  async type(selector, value) {
+    const input = this.page.locator(selector).first();
+    await input.fill(String(value));
+    await input.press('Enter');
+    this.count();
+  }
+
+  async choose(selector, option) {
+    await this.page.locator(selector).first().selectOption(option);
+    this.count();
+  }
+
+  async createProject(name, size, fps) {
+    await this.page.fill('#welcome-input-name', name);
+    await this.page.selectOption('#welcome-select-size', size);
+    await this.page.selectOption('#welcome-select-fps', String(fps));
+    this.count(3);
+    await this.click('#welcome-btn-create');
+    await this.page.waitForSelector('.layer-item .layer-name');
+    await this.click('.btn-reset-view');
+  }
+
+  // --- Reading the screen ---
+  read(fn, arg) {
+    return this.page.evaluate(async ([source, value]) => {
+      const { projectService } = await import('/services/project.service.ts');
+      return new Function('service', 'arg', `return (${source})(service, arg)`)(projectService, value);
+    }, [fn.toString(), arg]);
+  }
+
+  async screen(point) {
+    const view = await this.page.evaluate(async () => {
+      const { canvasService } = await import('/services/canvas.service.ts');
+      const rect = document.querySelector('.stage-canvas-full').getBoundingClientRect();
+      const origin = canvasService.getArtboardOrigin(rect.width, rect.height);
+      return { x: rect.left + origin.x, y: rect.top + origin.y, zoom: canvasService.getZoom() };
+    });
+    return { x: view.x + point[0] * view.zoom, y: view.y + point[1] * view.zoom };
+  }
+
+  // --- Painting ---
+  async useTool(tool) {
+    if (this.tool === tool) return;
+    await this.click(`[data-paint-tool="${tool}"]`);
+    await this.page.waitForSelector(`[data-paint-tool="${tool}"][aria-pressed="true"]`);
+    this.tool = tool;
+  }
+
+  async colors(primary, secondary) {
+    if (primary && this.primary !== primary) {
+      await this.click(`.palette-swatch[style*="${primary}"]`);
+      this.primary = primary;
+    }
+    if (secondary && this.secondary !== secondary) {
+      await this.click(`.palette-swatch[style*="${secondary}"]`, { button: 'right' });
+      this.secondary = secondary;
+    }
+  }
+
+  async drag(points, button = 'left') {
+    const path = [];
+    for (const point of points) path.push(await this.screen(point));
+    await this.page.mouse.move(path[0].x, path[0].y);
+    await this.page.mouse.down({ button });
+    for (const { x, y } of path.slice(1)) await this.page.mouse.move(x, y);
+    await this.page.mouse.up({ button });
+    this.count();
+  }
+
+  /** One freehand stroke through the centres of the given pixels. */
+  async stroke(color, points) {
+    await this.colors(color);
+    await this.useTool('pencil');
+    await this.drag(points.map(([x, y]) => [x + 0.5, y + 0.5]));
+  }
+
+  async fill(color, point) {
+    await this.colors(null, color);
+    await this.useTool('fill');
+    await this.drag([[point[0] + 0.5, point[1] + 0.5]], 'right');
+  }
+
+  async addLayer(name) {
+    await this.click('.layer-item.new');
+    await this.renameLayer(await this.read((s) => s.state.layers.length - 1), name);
+  }
+
+  async renameLayer(index, name) {
+    await this.page.locator('.layer-item .layer-name').nth(index).dblclick();
+    this.count();
+    await this.page.waitForFunction(() => document.activeElement?.matches('.layer-rename-input'));
+    await this.type('.layer-rename-input', name);
+  }
+
+  async selectLayer(name) {
+    const active = await this.read((s) => s.state.layers.find((l) => l.id === s.state.selectedLayerId)?.name);
+    if (active !== name) await this.click(`.layer-item .layer-name:text-is("${name}")`);
+  }
+
+  // --- Posing ---
+  async goTo(frame) {
+    if (this.frame === frame) return;
+    await this.click(`.frame-cell[data-frame-index="${frame}"]`);
+    this.frame = frame;
+  }
+
+  async placeJoint(name, point, parent) {
+    await this.selectLayer(name);
+    await this.useTool('joint');
+    await this.drag([[point[0] + 0.5, point[1] + 0.5]]);
+    if (parent) await this.choose('[data-rig="parent"]', { label: parent });
+  }
+
+  part(name) {
+    return this.read((service, { name, frame }) => {
+      const layer = service.state.layers.find((l) => l.name === name);
+      const joint = service.getRigView(frame).joints.find((j) => j.id === layer.id);
+      const pixels = Object.keys(layer.frame_pixels[frame] || {}).map((k) => k.split(',').map(Number));
+      const active = service.state.selectedLayerId === layer.id;
+      const free = active ? pixels : pixels.filter(([x, y]) => service.pickPart(frame, { x, y }) === layer.id);
+      return { joint, pixels, free, pose: service.getPoseAt(layer.id, frame) };
+    }, { name, frame: this.frame });
+  }
+
+  /** Grabs the part where it can be seen; a hidden one is picked in the layer list first. */
+  async grab(name, towards) {
+    let part = await this.part(name);
+    const { joint } = part;
+    const best = (pixels) => {
+      const cost = ([x, y]) => towards
+        ? Math.hypot(x + 0.5 - towards[0], y + 0.5 - towards[1])
+        : -Math.hypot(x + 0.5 - joint.x, y + 0.5 - joint.y);
+      return [...pixels].sort((a, b) => cost(a) - cost(b))[0];
+    };
+    let pixel = best(part.free);
+    const wanted = best(part.pixels);
+    if (!pixel || (towards && Math.hypot(pixel[0] - wanted[0], pixel[1] - wanted[1]) > 2)) {
+      await this.selectLayer(name);
+      part = await this.part(name);
+      pixel = best(part.free);
+    }
+    return { ...part, point: [pixel[0] + 0.5, pixel[1] + 0.5] };
+  }
+
+  async rotate(name, angle) {
+    await this.useTool('rotate');
+    const { joint, pose, point } = await this.grab(name);
+    const turn = angle - pose.rotation;
+    if (Math.abs(turn) < 1) return;
+    const radius = Math.max(14, Math.hypot(point[0] - joint.x, point[1] - joint.y));
+    const start = Math.atan2(point[1] - joint.y, point[0] - joint.x);
+    const facing = await this.read((service, { id, frame }) => {
+      let sign = 1;
+      const layers = service.state.layers;
+      for (let at = layers.find((l) => l.id === id).parent_id; at; at = layers.find((l) => l.id === at).parent_id) {
+        const pose = service.getPoseAt(at, frame);
+        if (pose && pose.scale_x * pose.scale_y < 0) sign = -sign;
+      }
+      return sign;
+    }, { id: joint.id, frame: this.frame });
+    const steps = Math.max(3, Math.ceil(Math.abs(turn) / 25));
+    const path = [point];
+    for (let i = 1; i <= steps; i++) {
+      const at = start + (facing * turn * i / steps) * Math.PI / 180;
+      path.push([joint.x + Math.cos(at) * radius, joint.y + Math.sin(at) * radius]);
+    }
+    await this.drag(path);
+  }
+
+  async move(name, x, y) {
+    await this.useTool('move-part');
+    const { pose, point } = await this.grab(name);
+    if (pose.x === x && pose.y === y) return;
+    await this.drag([point, [point[0] + (x - pose.x) / 2, point[1] + (y - pose.y) / 2], [point[0] + x - pose.x, point[1] + y - pose.y]]);
+  }
+
+  /** Drags the far end of a limb to a place on the canvas. */
+  async reach(name, target) {
+    await this.useTool('reach');
+    const { point } = await this.grab(name);
+    await this.drag([point, [(point[0] + target[0]) / 2, (point[1] + target[1]) / 2], target]);
+  }
+
+  button(name) { return this.click(`[data-rig="${name}"]`); }
+  field(name, value) { return this.type(`[data-rig="${name}"]`, value); }
+  easing(value) { return this.choose('[data-rig="easing"]', value); }
+
+  async sway(name, percent) {
+    await this.selectLayer(name);
+    const slider = this.page.locator('[data-rig="sway"]');
+    const box = await slider.boundingBox();
+    await this.page.mouse.click(box.x + 8 + (box.width - 16) * percent / 100, box.y + box.height / 2);
+    this.count();
+  }
+
+  async newClip(name, frames, loop) {
+    await this.click('.btn-anim-tab-new');
+    await this.type('.text-modal-wrapper input', name);
+    this.frame = 0;
+    await this.page.waitForFunction((n) => document.querySelector('.btn-anim-tab.active')?.textContent.includes(n), name);
+    await this.field('frames', frames);
+    if (loop) await this.button('loop');
+  }
+
+  async exportProject(path) {
+    await this.click('#btn-menu-export');
+    await this.page.locator('.export-option').nth(2).click();
+    const download = this.page.waitForEvent('download');
+    await this.page.click('#btn-confirm-export');
+    this.count(2);
+    await (await download).saveAs(path);
+  }
+
+  total() { return Object.values(this.counts).reduce((a, b) => a + b, 0); }
+}

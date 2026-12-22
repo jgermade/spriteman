@@ -42,6 +42,11 @@ export interface RedrawModifiers {
   isDragging?: boolean;
 }
 
+export interface RigOverlay {
+  joints: Array<{ id: string; parentId: string | null; x: number; y: number }>;
+  activeId: string | null;
+}
+
 export type CanvasChangeListener = () => void;
 
 const ERASER = '__eraser__';
@@ -71,6 +76,7 @@ class CanvasService {
   private hoveredReferenceId: string | null = null;
   private activeReferenceEndpoint: 'start' | 'end' | null = null;
   private isSettingPivot: boolean = false;
+  private rigOverlay: RigOverlay | null = null;
 
   // Offscreen buffers at sprite resolution, rebuilt only when their source changes.
   private spriteBuffer: HTMLCanvasElement | null = null;
@@ -407,6 +413,53 @@ class CanvasService {
     return null;
   }
 
+  /** Pointer position in sprite units, unrounded and allowed to leave the artboard. */
+  public getSpritePointAtPointer(clientX: number, clientY: number, containerRect: DOMRect): { x: number; y: number } {
+    const origin = this.getArtboardOrigin(containerRect.width, containerRect.height);
+    return {
+      x: (clientX - containerRect.left - origin.x) / this.zoom,
+      y: (clientY - containerRect.top - origin.y) / this.zoom,
+    };
+  }
+
+  /** Joints and bones shown while a pose tool is active. */
+  public setRigOverlay(overlay: RigOverlay | null): void {
+    if (!overlay && !this.rigOverlay) return;
+    this.rigOverlay = overlay;
+    this.notify();
+  }
+
+  private drawRigOverlay(ctx: CanvasRenderingContext2D, origin: { x: number; y: number }, overlay: RigOverlay): void {
+    const at = (joint: { x: number; y: number }): [number, number] =>
+      [origin.x + joint.x * this.zoom, origin.y + joint.y * this.zoom];
+    const stroke = (width: number, style: string): void => {
+      ctx.lineWidth = width;
+      ctx.strokeStyle = style;
+      ctx.stroke();
+    };
+
+    ctx.save();
+    for (const joint of overlay.joints) {
+      const parent = overlay.joints.find((candidate) => candidate.id === joint.parentId);
+      if (!parent) continue;
+      ctx.beginPath();
+      ctx.moveTo(...at(parent));
+      ctx.lineTo(...at(joint));
+      // A light halo keeps bones readable over dark artwork as well as the white board.
+      stroke(3, 'rgba(255, 255, 255, 0.7)');
+      stroke(1, 'rgba(2, 132, 199, 0.8)');
+    }
+    for (const joint of overlay.joints) {
+      const active = joint.id === overlay.activeId;
+      ctx.beginPath();
+      ctx.arc(...at(joint), active ? 6 : 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = active ? '#f59e0b' : '#ffffff';
+      ctx.fill();
+      stroke(1.5, active ? '#78350f' : '#0284c7');
+    }
+    ctx.restore();
+  }
+
   private refreshBuffers(): void {
     if (this.spriteDirty) {
       this.spriteBuffer = this.spriteBuffer || createBuffer();
@@ -492,6 +545,11 @@ class CanvasService {
       );
     } else if (this.pivot) {
       drawPivotGizmo(ctx, origin.x, origin.y, this.pivot.x, this.pivot.y, this.zoom, this.isSettingPivot);
+    }
+
+    if (this.rigOverlay) {
+      this.drawRigOverlay(ctx, origin, this.rigOverlay);
+      return;
     }
 
     // 6. Hover feedback: SHIFT highlights the layer cluster, CTRL a loose pixel,

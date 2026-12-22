@@ -1,0 +1,228 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  applyMatrix, bakeDrawing, computeSway, IDENTITY, jointCentre, localMatrix, oppositeName,
+  PoseKey, REST_POSE, RigContext, RigLayer, samplePose, solveReach, unbakeEdit, worldMatrix,
+} from '../helpers/rig.helper';
+import { readActiveAnimation } from '../helpers/export.helper';
+import { projectService } from '../services/project.service';
+
+const key = (frame: number, pose: Partial<PoseKey> = {}): PoseKey => ({ ...REST_POSE, frame, easing: 'linear', ...pose });
+const block = (left: number, top: number, right: number, bottom: number, color = '#ff0000') => {
+  const pixels: Record<string, string> = {};
+  for (let y = top; y <= bottom; y++) for (let x = left; x <= right; x++) pixels[`${x},${y}`] = color;
+  return pixels;
+};
+const points = (pixels: Record<string, string>) =>
+  Object.keys(pixels).map((k) => { const [x, y] = k.split(',').map(Number); return { x, y }; });
+
+describe('pose sampling', () => {
+  it('interpolates, holds the ends and never blends drawings', () => {
+    const keys = [key(0), key(4, { rotation: 360, drawing: 1 })];
+    expect(samplePose(keys, 2, 8)).toMatchObject({ rotation: 180, drawing: 0 });
+    expect(samplePose(keys, 7, 8)).toMatchObject({ rotation: 360, drawing: 1 });
+  });
+
+  it('closes a loop without unwinding a full spin', () => {
+    const keys = [key(0), key(4, { rotation: 360 })];
+    expect(samplePose(keys, 6, 8, true).rotation).toBe(360);
+    expect(samplePose([key(0), key(4, { y: 8 })], 6, 8, true).y).toBe(4);
+  });
+});
+
+describe('baking', () => {
+  it('copies unposed artwork exactly and rotates a quarter turn without losing area', () => {
+    const drawing = block(8, 4, 9, 9);
+    expect(bakeDrawing(drawing, IDENTITY, 16, 16)).toEqual(drawing);
+    const rig = { joint: { x: 8, y: 4 }, drawings: [drawing] };
+    const turned = bakeDrawing(drawing, localMatrix(rig, { ...REST_POSE, rotation: 90 }), 16, 16);
+    // Clockwise on screen: a limb hanging down swings to the left.
+    expect(Object.keys(turned).length).toBe(12);
+    expect(Math.min(...points(turned).map((p) => p.x))).toBe(3);
+  });
+
+  it('carries paint from a rotated frame back without pinholes', () => {
+    const drawing = block(6, 6, 9, 13);
+    const rig = { joint: { x: 7, y: 7 }, drawings: [drawing] };
+    const matrix = localMatrix(rig, { ...REST_POSE, rotation: 35 });
+    const before = bakeDrawing(drawing, matrix, 20, 20);
+    const after = Object.fromEntries(Object.keys(before).map((k) => [k, '#00ff00']));
+    const next = unbakeEdit(drawing, matrix, before, after, 20, 20)!;
+    for (const k of Object.keys(bakeDrawing(next, matrix, 20, 20))) expect(bakeDrawing(next, matrix, 20, 20)[k]).toBe('#00ff00');
+  });
+});
+
+describe('painting on a turned sprite', () => {
+  it('keeps thin diagonal strokes closed', () => {
+    const rig = { joint: { x: 32, y: 32 }, drawings: [{}] };
+    for (const rotation of [12, 20, 33, 47]) {
+      const matrix = localMatrix(rig, { ...REST_POSE, rotation });
+      const stroke: Record<string, string> = {};
+      for (let i = 0; i < 24; i++) stroke[`${18 + i},${20 + Math.floor(i / 2)}`] = '#ffffff';
+      const baked = bakeDrawing(unbakeEdit({}, matrix, {}, stroke, 64, 64)!, matrix, 64, 64);
+      expect(Object.keys(stroke).filter((k) => !baked[k])).toEqual([]);
+    }
+  });
+
+  it('never flattens a flip into a sliver', () => {
+    const keys = [key(0), key(4, { scale_x: -1 })];
+    const widths = [0, 1, 2, 3, 4].map((frame) => samplePose(keys, frame, 5).scale_x);
+    expect(widths.every((w) => Math.abs(w) >= 0.45)).toBe(true);
+    expect(widths[1]).toBeGreaterThan(0);
+    expect(widths[2]).toBeLessThan(0);
+  });
+});
+
+describe('solver', () => {
+  const chain = (flip = 1): RigContext => {
+    const part = (id: string, parent_id: string | null, y: number, pose: Partial<PoseKey> = {}): RigLayer => ({
+      id, parent_id, rig: { joint: { x: 16, y }, drawings: [block(15, y, 17, y + 8)] }, poses: [key(0, pose)],
+    });
+    return {
+      layers: [part('body', null, 4, { scale_x: flip }), part('thigh', 'body', 8, { rotation: 20 }), part('shin', 'thigh', 16, { rotation: 10 })],
+      total: 1, loop: false,
+    };
+  };
+
+  for (const flip of [1, -1]) {
+    it(`lands the grabbed point on the target (facing ${flip})`, () => {
+      const context = chain(flip);
+      const [, thigh, shin] = context.layers;
+      const grabbed = { x: 16.5, y: 24 };
+      const target = { x: 20, y: 20 };
+      const turn = solveReach(context, shin, 0, grabbed, target)!;
+      thigh.poses![0].rotation += turn.upper;
+      shin.poses![0].rotation += turn.lower;
+      const landed = applyMatrix(worldMatrix(context, shin, 0), grabbed);
+      expect(landed.x).toBeCloseTo(target.x, 3);
+      expect(landed.y).toBeCloseTo(target.y, 3);
+    });
+  }
+
+  it('makes a swaying part lag behind its carrier and settle', () => {
+    const context: RigContext = {
+      total: 24, loop: false,
+      layers: [
+        { id: 'head', parent_id: null, rig: { joint: { x: 8, y: 8 }, drawings: [block(6, 6, 9, 9)] }, poses: [key(0), key(3, { x: 12 })] },
+        { id: 'hair', parent_id: 'head', rig: { joint: { x: 8, y: 8 }, drawings: [block(8, 8, 8, 16)], sway: 0.8 }, poses: [] },
+      ],
+    };
+    const angles = computeSway(context).get('hair')!;
+    // Moving right leaves the tip on the left, a clockwise turn on screen.
+    expect(angles[3]).toBeGreaterThan(5);
+    expect(Math.abs(angles[23])).toBeLessThan(2);
+    expect(jointCentre(context.layers[1].rig!)).toEqual({ x: 8.5, y: 8.5 });
+  });
+
+  it('pairs limbs by name', () => {
+    expect(oppositeName('arm_front')).toBe('arm_back');
+    expect(oppositeName('Pierna izq')).toBe('pierna der');
+    expect(oppositeName('Torso')).toBeNull();
+  });
+});
+
+describe('rig editing', () => {
+  let body: string;
+  let arm: string;
+
+  beforeEach(() => {
+    projectService.setProjectJson(projectService.createNewProject('rig', 32, 32, 12));
+    projectService.clearHistory();
+    body = projectService.state.layers[0].id;
+    projectService.setPixels(0, points(block(12, 8, 19, 20)), '#0000ff', body);
+    arm = projectService.addLayer('arm_front');
+    projectService.setPixels(0, points(block(15, 10, 17, 18)), '#ff0000', arm);
+    projectService.placeJoint(body, 0, { x: 16, y: 14 });
+    projectService.placeJoint(arm, 0, { x: 16, y: 11 });
+  });
+
+  const armAt = (frame: number) => projectService.getLayerFramePixels(arm, frame);
+
+  it('attaches a part to the artwork under its joint', () => {
+    expect(projectService.state.layers.find((l) => l.id === arm)!.parent_id).toBe(body);
+    expect(armAt(0)).toEqual(block(15, 10, 17, 18));
+  });
+
+  it('interpolates one gesture across the clip and undoes it in one step', () => {
+    projectService.setTotalFrames(5);
+    projectService.beginPoseEdit(arm, 4, 'rotate', { x: 16.5, y: 18 });
+    projectService.updatePoseEdit({ x: 10, y: 15 });
+    projectService.updatePoseEdit({ x: 9, y: 11.5 });
+    projectService.finishPoseEdit();
+    expect(projectService.state.layers.find((l) => l.id === arm)!.poses!.map((k) => [k.frame, k.rotation])).toEqual([[0, 0], [4, 90]]);
+    expect(armAt(2)).not.toEqual(armAt(0));
+    projectService.undo();
+    expect(armAt(4)).toEqual(armAt(0));
+  });
+
+  it('carries children, and survives a save, a reload and an export', () => {
+    projectService.setTotalFrames(3);
+    projectService.setPose(body, 2, { x: 5 });
+    expect(armAt(2)).toEqual(block(20, 10, 22, 18));
+    const json = projectService.getRawJson();
+    const exported = readActiveAnimation(json).frames[2];
+    projectService.setProjectJson(json);
+    expect(armAt(2)).toEqual(block(20, 10, 22, 18));
+    expect(exported).toEqual(projectService.getFrameComposite(2));
+  });
+
+  it('retouches the shared drawing when painting on any frame', () => {
+    projectService.setTotalFrames(3);
+    projectService.setPose(body, 2, { x: 5 });
+    projectService.setPixels(2, [{ x: 21, y: 12 }], '#ffffff', arm);
+    expect(armAt(0)['16,12']).toBe('#ffffff');
+    projectService.undo();
+    expect(armAt(0)['16,12']).toBe('#ff0000');
+    expect(armAt(2)['21,12']).toBe('#ff0000');
+  });
+
+  it('keeps alternative drawings apart', () => {
+    projectService.setTotalFrames(4);
+    projectService.addDrawing(arm, 2);
+    projectService.setPixels(2, [{ x: 16, y: 12 }], '#ffffff', arm);
+    expect(armAt(1)['16,12']).toBe('#ff0000');
+    expect(armAt(3)['16,12']).toBe('#ffffff');
+  });
+
+  it('keeps frame-by-frame artwork when a layer becomes a part', () => {
+    const layer = projectService.addLayer('drawn');
+    projectService.setTotalFrames(3);
+    projectService.setPixels(0, [{ x: 1, y: 1 }], '#111111', layer);
+    projectService.setPixels(1, [{ x: 2, y: 2 }], '#222222', layer);
+    const before = [0, 1, 2].map((f) => projectService.getLayerFramePixels(layer, f));
+    projectService.placeJoint(layer, 0, { x: 1, y: 1 });
+    expect([0, 1, 2].map((f) => projectService.getLayerFramePixels(layer, f))).toEqual(before);
+  });
+
+  it('swaps paired limbs when pasting', () => {
+    const back = projectService.addLayer('arm_back');
+    projectService.placeJoint(back, 0, { x: 16, y: 11 });
+    projectService.setTotalFrames(4);
+    projectService.setPose(arm, 0, { rotation: 30 });
+    projectService.setPose(back, 0, { rotation: -20 });
+    projectService.copyPose(0);
+    projectService.pastePose(2, true);
+    const rotation = (id: string) => projectService.state.layers.find((l) => l.id === id)!.poses!.find((k) => k.frame === 2)!.rotation;
+    expect([rotation(arm), rotation(back)]).toEqual([-20, 30]);
+  });
+
+  it('refuses a parent that would close a cycle and moves keys with their frames', () => {
+    projectService.setLayerParent(body, arm);
+    expect(projectService.state.layers.find((l) => l.id === body)!.parent_id).toBeNull();
+    projectService.setTotalFrames(3);
+    projectService.setPose(arm, 2, { rotation: 45 });
+    projectService.insertFrame(1);
+    expect(projectService.state.layers.find((l) => l.id === arm)!.poses!.map((k) => k.frame)).toEqual([0, 3]);
+    projectService.deleteFrame(1);
+    expect(projectService.state.layers.find((l) => l.id === arm)!.poses!.map((k) => k.frame)).toEqual([0, 2]);
+  });
+
+  it('keeps poses per clip', () => {
+    projectService.setPose(arm, 0, { rotation: 90 });
+    const posed = armAt(0);
+    const first = projectService.state.activeAnimationId;
+    projectService.addAnimation('walk');
+    expect(armAt(0)).toEqual(block(15, 10, 17, 18));
+    projectService.selectAnimation(first);
+    expect(armAt(0)).toEqual(posed);
+  });
+});

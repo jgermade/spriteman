@@ -243,7 +243,7 @@
 
         <span class="layer-name-container">
           <span :if="!!layer.parent_id" class="layer-child-arrow"><Icon name="corner-down-right" :size="12" /></span>
-          <span :if="renamingId !== layer.id" class="layer-name" :title="t('layers.rename_title')"
+          <span :if="renamingId !== layer.id" class="layer-name" :title="`${layer.name} — ${t('layers.rename_title')}`"
             @dblclick.stop="startRename(layer)">{{ layer.name }}</span>
           <input :else type="text" class="layer-rename-input" :value="renamingName"
             @input="renamingName = $event.target.value" @blur="commitRename(layer)"

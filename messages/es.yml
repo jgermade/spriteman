@@ -113,6 +113,52 @@ inspector:
   world_translation: "TX, TY en mundo:"
   matrix: "Matriz de transformación:"
 
+rig:
+  title: Montaje y pose
+  tools: Herramientas de pose
+  frames: Fotogramas
+  loop: Ciclo
+  loop_title: Enlaza la última pose con la primera para que el ciclo no salte
+  joint: "Articulación: clic donde gira el sprite. Se une al sprite que haya debajo"
+  rotate: "Rotar: arrastra un sprite alrededor de su articulación"
+  reach: "Alcanzar: arrastra un pie o una mano y la extremidad se dobla sola"
+  move: "Mover: arrastra un sprite y todo lo que cuelga de él"
+  parent: Unido a
+  no_parent: Nada (sprite independiente)
+  hint: "Para animar esta capa como sprite, elige la herramienta de articulación y haz clic en el punto donde gira. En un personaje empieza por el torso: los demás se unen al sprite que tengan debajo."
+  angle: Ángulo
+  width: Ancho %
+  height: Alto %
+  flip: Voltear
+  flip_title: Mira hacia el otro lado desde este fotograma, junto con todo lo que cuelga del sprite
+  easing: Ritmo hasta la siguiente clave
+  easing_linear: Constante
+  easing_easeIn: Acelera
+  easing_easeOut: Frena
+  easing_easeInOut: Suave
+  easing_step: Salto seco
+  drawing: Dibujo
+  drawing_prev: Dibujo anterior
+  drawing_next: Dibujo siguiente
+  drawing_add: Nuevo dibujo
+  drawing_add_title: Duplica el dibujo del sprite y lo usa desde este fotograma
+  sway: Inercia
+  sway_title: "El sprite se arrastra tras el movimiento: pelo, capas, bufandas"
+  bend: Invertir codo o rodilla
+  bend_title: Cambia el lado hacia el que se dobla la extremidad al usar Alcanzar
+  keys: Claves de pose
+  key_all: Fijar pose
+  key_all_title: Pone una clave en todos los sprites en este fotograma
+  key_delete: Quitar clave
+  key_delete_title: Quita la clave del sprite activo en este fotograma
+  key_marker: Clave de pose
+  copy: Copiar pose
+  copy_title: Copia la pose de todos los sprites
+  paste: Pegar pose
+  paste_title: Pega la pose copiada en este fotograma
+  paste_swap: Pegar alternada
+  paste_swap_title: "Pega la pose intercambiando las extremidades emparejadas por nombre (front/back, izq/der…)"
+
 palette:
   title: Paleta
   slot_primary_tag: I

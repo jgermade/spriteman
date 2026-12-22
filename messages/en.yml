@@ -113,6 +113,52 @@ inspector:
   world_translation: "World TX, TY:"
   matrix: "Transform Matrix:"
 
+rig:
+  title: Rig and pose
+  tools: Pose tools
+  frames: Frames
+  loop: Cycle
+  loop_title: Blend the last pose back into the first so the cycle does not jump
+  joint: "Joint: click where the sprite turns. It attaches to the sprite underneath"
+  rotate: "Rotate: drag a sprite around its joint"
+  reach: "Reach: drag a foot or hand and the limb bends by itself"
+  move: "Move: drag a sprite and everything attached to it"
+  parent: Attached to
+  no_parent: Nothing (independent sprite)
+  hint: "To animate this layer as a sprite, choose the joint tool and click the point where it turns. For a character start with the torso: the others attach to the sprite underneath."
+  angle: Angle
+  width: Width %
+  height: Height %
+  flip: Flip
+  flip_title: Face the other way from this frame on, with everything attached to the sprite
+  easing: Timing to the next key
+  easing_linear: Constant
+  easing_easeIn: Speed up
+  easing_easeOut: Slow down
+  easing_easeInOut: Smooth
+  easing_step: Hold
+  drawing: Drawing
+  drawing_prev: Previous drawing
+  drawing_next: Next drawing
+  drawing_add: New drawing
+  drawing_add_title: Duplicate the drawing of this sprite and use it from this frame on
+  sway: Follow-through
+  sway_title: "The sprite trails behind the motion: hair, capes, scarves"
+  bend: Flip elbow or knee
+  bend_title: Change the side the limb bends towards when using Reach
+  keys: Pose keys
+  key_all: Key pose
+  key_all_title: Add a key to every sprite on this frame
+  key_delete: Remove key
+  key_delete_title: Remove the key of the active sprite on this frame
+  key_marker: Pose key
+  copy: Copy pose
+  copy_title: Copy the pose of every sprite
+  paste: Paste pose
+  paste_title: Paste the copied pose on this frame
+  paste_swap: Paste swapped
+  paste_swap_title: "Paste the pose exchanging limbs paired by name (front/back, left/right…)"
+
 palette:
   title: Palette
   slot_primary_tag: L

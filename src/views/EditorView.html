@@ -16,6 +16,7 @@
   const CanvasStageComponent = _d(await import('../components/CanvasStage.html'));
   const FrameStripComponent = _d(await import('../components/FrameStrip.html'));
   const HierarchyTreeComponent = _d(await import('../components/HierarchyTree.html'));
+  const RigPanelComponent = _d(await import('../components/RigPanel.html'));
   const PixelPaletteComponent = _d(await import('../components/PixelPalette.html'));
   const ProjectModalComponent = _d(await import('../components/ProjectModal.html'));
   const TextModalComponent = _d(await import('../components/TextModal.html'));
@@ -52,6 +53,8 @@
   let canvasStage: any;
   let frameStrip: any;
   let hierarchyTree: any;
+  let rigPanel: any;
+  let isPoseTool = false;
   let pixelPalette: any;
   let projectModal: any;
   let textModal: any;
@@ -479,6 +482,7 @@
 
   let lastFramesStamp = '';
   let lastLayersStamp = '';
+  let lastClipsStamp = '';
   let lastPlaybackFrame = -1;
   let playbackWasRunning = false;
   // Shared so "this layer has no groups" keeps a stable identity between updates;
@@ -503,9 +507,15 @@
 
   /** Pushes the shared editor state into the panels, skipping anything unchanged. */
   const syncPanels = (projState: any, animState: any): void => {
+    // Mid-gesture only the canvas moves; rebuilding the reel on every pointer step would
+    // make the drag stutter. The end of the gesture notifies again.
+    if (projectService.isPosing()) {
+      syncRig(projState, animState);
+      return;
+    }
     const currentInt = getDiscreteFrameIndex(animState.currentFrame, animState.totalFrames);
     const activeLayer = (projState.layers || []).find((l: any) => l && l.id === projState.selectedLayerId);
-    const layerGroups = activeLayer?.groups || NO_GROUPS;
+    const layerGroups = activeLayer?.groups?.length ? activeLayer.groups : NO_GROUPS;
     const activeGroup = projectService.getActiveLayerGroupForFrame(currentInt);
     const isPivot = canvasService.isPivotMode();
 
@@ -517,7 +527,14 @@
       setField(frameStrip, 'framePixels', projState.frame_pixels);
       setField(frameStrip, 'spriteWidth', projState.meta.canvas_width);
       setField(frameStrip, 'spriteHeight', projState.meta.canvas_height);
-      setField(frameStrip, 'animations', projState.animations);
+      // Copies for the same reason as the layer list: clips are updated in place.
+      const clipsStamp = projState.animations.map((clip: any) => `${clip.id}|${clip.name}|${clip.total_frames}`).join(';');
+      if (clipsStamp !== lastClipsStamp) {
+        lastClipsStamp = clipsStamp;
+        frameStrip.data.animations = projState.animations.map((clip: any) => ({
+          id: clip.id, name: clip.name, total_frames: clip.total_frames,
+        }));
+      }
       setField(frameStrip, 'activeAnimationId', projState.activeAnimationId);
       setField(frameStrip, 'layerGroups', layerGroups);
       setField(frameStrip, 'activeGroup', activeGroup);
@@ -529,12 +546,48 @@
       const stamp = projectService.getFramesStamp();
       if (stamp !== lastFramesStamp) {
         lastFramesStamp = stamp;
-        frameStrip.data.frameEpoch = projectService.getFramesEpoch();
+        setField(frameStrip, 'frameEpoch', projectService.getFramesEpoch());
         frameStrip.data.frameRevisions = projectService.getFrameRevisions();
       }
       syncTimelinePlayhead(currentInt, projState.meta.total_frames, animState.isPlaying);
     }
+    syncRig(projState, animState);
+  };
 
+  let lastRigStamp = '';
+  let lastPoseKeysStamp = '';
+
+  /** Feeds the rig panel, the timeline key markers and the joint overlay. */
+  const syncRig = (projState: any, animState: any): void => {
+    if (animState.isPlaying) {
+      canvasService.setRigOverlay(null);
+      return;
+    }
+    const { joints, activeKeys, anyKeys, ...view } = projectService.getRigView(selectedFrameIndex);
+    canvasService.setRigOverlay(isPoseTool ? { joints, activeId: projState.selectedLayerId } : null);
+
+    const keysStamp = JSON.stringify([view.rigged, activeKeys, anyKeys]);
+    if (frameStrip?.data && keysStamp !== lastPoseKeysStamp) {
+      lastPoseKeysStamp = keysStamp;
+      frameStrip.data.poseKeys = { rigged: view.rigged, active: activeKeys, any: anyKeys };
+    }
+    if (!rigPanel?.data) return;
+    const layersStamp = projState.layers.map((layer: any) => `${layer.id}:${layer.name}`).join(';');
+    const rigStamp = JSON.stringify([view, projState.selectedLayerId, layersStamp]);
+    if (rigStamp !== lastRigStamp) {
+      lastRigStamp = rigStamp;
+      setField(rigPanel, 'selectedLayerId', projState.selectedLayerId);
+      rigPanel.data.layers = projState.layers.map((layer: any) => ({ id: layer.id, name: layer.name }));
+      rigPanel.data.view = view;
+    }
+    setField(rigPanel, 'totalFrames', projState.meta.total_frames);
+    setField(rigPanel, 'canPaste', projectService.hasCopiedPose());
+  };
+
+  /** Persists a rig change. The engine is only reloaded if the skeleton it reads changed. */
+  const afterRigChange = (): void => {
+    animationService.reloadProject(projectService.getEngineJson());
+    saveCurrentProject();
   };
 
   /**
@@ -579,7 +632,16 @@
         const layersStamp = projectService.getLayersStamp();
         if (layersStamp !== lastLayersStamp) {
           lastLayersStamp = layersStamp;
-          hierarchyTree.data.layers = projState.layers;
+          // Copies, not the live objects: the project mutates those in place, so the panel
+          // would compare a layer with itself and never show a rename.
+          hierarchyTree.data.layers = projState.layers.map((layer: any) => ({
+            id: layer.id,
+            name: layer.name,
+            parent_id: layer.parent_id ?? null,
+            visible: layer.visible !== false,
+            relative_to_parent: layer.relative_to_parent !== false,
+            default_transform: { opacity: layer.default_transform?.opacity ?? 1 },
+          }));
         }
         setField(hierarchyTree, 'selectedLayerId', projState.selectedLayerId);
         setField(hierarchyTree, 'allLayersSelected', allLayersSelected);
@@ -848,6 +910,29 @@
         }
       }
     },
+    onPoseToolChange: (active: boolean) => {
+      isPoseTool = active;
+      syncRig(projectService.getState(), animationService.getState());
+    },
+    onPoseStart: (tool: string, point: { x: number; y: number }): boolean => {
+      const pixel = { x: Math.floor(point.x), y: Math.floor(point.y) };
+      const selectedId = projectService.getState().selectedLayerId;
+      if (tool === 'joint') {
+        if (selectedId) projectService.placeJoint(selectedId, selectedFrameIndex, pixel);
+        afterRigChange();
+        return false;
+      }
+      // Grabbing a part selects it; grabbing the background keeps posing the active one,
+      // which is how a limb hidden behind another is reached.
+      const picked = projectService.pickPart(selectedFrameIndex, pixel) || selectedId;
+      if (!picked) return false;
+      if (picked !== selectedId) projectService.selectLayer(picked);
+      return projectService.beginPoseEdit(picked, selectedFrameIndex, tool === 'move-part' ? 'move' : tool as 'rotate' | 'reach', point);
+    },
+    onPoseMove: (point: { x: number; y: number }) => projectService.updatePoseEdit(point),
+    onPoseEnd: () => {
+      if (projectService.finishPoseEdit()) afterRigChange();
+    },
     onZoomChange: (zoomVal: number) => {
       currentZoom = zoomVal;
     },
@@ -941,6 +1026,62 @@
     },
   });
 
+  rigPanel = RigPanelComponent.mount(root.querySelector('.rig-wrapper'), {
+    t,
+    view: null,
+    layers: [],
+    selectedLayerId: null,
+    totalFrames: 1,
+    canPaste: false,
+    onSetParent: (parentId: string | null) => {
+      const selectedId = projectService.getState().selectedLayerId;
+      if (selectedId) projectService.setLayerParent(selectedId, parentId);
+      afterRigChange();
+    },
+    onSetPose: (change: any) => {
+      const selectedId = projectService.getState().selectedLayerId;
+      if (selectedId) projectService.setPose(selectedId, selectedFrameIndex, change);
+      afterRigChange();
+    },
+    onSetOptions: (options: any) => {
+      const selectedId = projectService.getState().selectedLayerId;
+      if (selectedId) projectService.setRigOptions(selectedId, options);
+      afterRigChange();
+    },
+    onKeyAll: () => {
+      projectService.keyAllParts(selectedFrameIndex);
+      afterRigChange();
+    },
+    onDeleteKey: () => {
+      projectService.deletePoseKey(projectService.getState().selectedLayerId, selectedFrameIndex);
+      afterRigChange();
+    },
+    onCopyPose: () => {
+      projectService.copyPose(selectedFrameIndex);
+      setField(rigPanel, 'canPaste', projectService.hasCopiedPose());
+    },
+    onPastePose: (swapSides: boolean) => {
+      projectService.pastePose(selectedFrameIndex, swapSides);
+      afterRigChange();
+    },
+    onAddDrawing: () => {
+      const selectedId = projectService.getState().selectedLayerId;
+      if (selectedId) projectService.addDrawing(selectedId, selectedFrameIndex);
+      afterRigChange();
+    },
+    onSetFrames: (count: number) => {
+      projectService.setTotalFrames(count);
+      animationService.reloadProject(projectService.getEngineJson());
+      selectedFrameIndex = Math.min(selectedFrameIndex, projectService.getState().meta.total_frames - 1);
+      animationService.seek(selectedFrameIndex);
+      saveCurrentProject();
+    },
+    onSetLoop: (loop: boolean) => {
+      projectService.setClipLoop(loop);
+      afterRigChange();
+    },
+  });
+
   frameStrip = FrameStripComponent.mount(root.querySelector('.framestrip-wrapper'), {
     t,
     totalFrames: 1,
@@ -955,6 +1096,7 @@
     animations: [],
     activeAnimationId: '',
     layerGroups: [],
+    poseKeys: null,
     activeGroup: null,
     isPivotMode: false,
     canUndo: false,
@@ -1308,6 +1450,7 @@
     <div class="sidebar-docked-panel">
       <div class="sidebar-scrollable">
         <div class="hierarchy-wrapper"></div>
+        <div class="rig-wrapper"></div>
         <section class="paint-tools-panel" :aria-label="t('canvas.tools')">
           <div class="paint-tools" role="group" :aria-label="t('canvas.paint_group')">
             <button type="button" class="btn-paint-tool is-active" data-paint-tool="pencil" aria-pressed="true" :title="t('canvas.pencil')" :aria-label="t('canvas.pencil')"><Icon name="pencil" :size="16" /></button>

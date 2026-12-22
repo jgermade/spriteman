@@ -1,6 +1,28 @@
 import { $reactive, $toRaw, ReactiveDeepData } from 'jq79';
 import { decodeCel, encodeCel, EncodedCel } from '../helpers/cel.helper';
 import { parseHexColor } from '../helpers/canvas.helper';
+import {
+  aimDelta,
+  applyMatrix,
+  bakeDrawing,
+  computeSway,
+  invert,
+  LayerRig,
+  oppositeName,
+  Point,
+  Pose,
+  PoseEasing,
+  PoseKey,
+  REST_POSE,
+  RigContext,
+  rigParent,
+  rigSubtree,
+  samplePose,
+  solveReach,
+  SwayTable,
+  unbakeEdit,
+  worldMatrix,
+} from '../helpers/rig.helper';
 /**
  * Project document state management service.
  */
@@ -14,6 +36,8 @@ export interface ProjectMeta {
 }
 
 const blendPixelColor = (background: string | undefined, foreground: string, opacity: number): string => {
+  // Opaque pixel art is the common case and needs no arithmetic at all.
+  if (opacity >= 1 && foreground.length === 7) return foreground;
   const source = parseHexColor(foreground);
   if (!source || opacity >= 1 && source[3] === 255) return foreground;
 
@@ -56,6 +80,10 @@ export interface AnimationClipData {
    */
   cels: Record<string, Record<number, Record<string, string>>>;
   layer_groups?: Record<string, LayerFrameGroup[]>;
+  /** Pose keys of the rigged layers, by layer id. Mirrored into `layers[].poses`. */
+  poses?: Record<string, PoseKey[]>;
+  /** Whether the last pose key blends back into the first one. */
+  loop?: boolean;
 }
 
 export interface LayerData {
@@ -80,6 +108,10 @@ export interface LayerData {
   relative_to_parent?: boolean;
   groups?: LayerFrameGroup[];
   frame_pixels?: Record<number, Record<string, string>>;
+  /** Present on cut-out parts: their cels are baked from `rig.drawings` and `poses`. */
+  rig?: LayerRig;
+  /** Pose keys of the active clip, sorted by frame. */
+  poses?: PoseKey[];
   tracks?: {
     position?: Array<{ frame: number; value: [number, number]; easing?: string }>;
     rotation?: Array<{ frame: number; value: number; easing?: string }>;
@@ -119,6 +151,48 @@ export type PixelMap = Record<string, string>;
  * the user actually touched.
  */
 const encodedCels = new WeakMap<PixelMap, { width: number; height: number; encoded: EncodedCel | null }>();
+
+export type PoseTool = 'rotate' | 'move' | 'reach';
+
+export interface RigView {
+  rigged: boolean;
+  parentId: string | null;
+  pose: Pose;
+  hasKey: boolean;
+  easing: PoseEasing;
+  drawings: number;
+  sway: number;
+  bend: 1 | -1;
+  loop: boolean;
+  joints: Array<{ id: string; parentId: string | null; x: number; y: number }>;
+  activeKeys: number[];
+  anyKeys: number[];
+}
+
+/** A pose gesture in progress: everything is recomputed from its starting state. */
+interface PoseEdit {
+  layerId: string;
+  frame: number;
+  tool: PoseTool;
+  start: Point;
+  last: Point;
+  /** Grabbed point in the bind space of the part. */
+  grabbed: Point;
+  initial: Map<string, PoseKey[]>;
+  subtree: Set<string>;
+  turned: number;
+  touched: boolean;
+}
+
+const samePixels = (a: PixelMap, b: PixelMap): boolean => {
+  let count = 0;
+  for (const key in a) {
+    if (a[key] !== b[key]) return false;
+    count++;
+  }
+  for (const _ in b) count--;
+  return count === 0;
+};
 
 /** Shared empty map so an absent frame keeps a stable identity between reads. */
 const EMPTY_PIXELS: PixelMap = {};
@@ -170,6 +244,11 @@ class ProjectService {
   private frameRevisions: Record<number, number> = {};
   private framesEpoch: number = 0;
   private pendingPixelEdit: PixelChange[] | null = null;
+  /** Document before an edit that touches a rigged part; those undo as snapshots. */
+  private riggedEditJson: string | null = null;
+  private sway: SwayTable = new Map();
+  private poseEdit: PoseEdit | null = null;
+  private poseClipboard: Map<string, Pose> | null = null;
   private lastHistoryStructural: boolean = true;
   private pixelDragBaseline: Record<string, string> | null = null;
   private draggedPixelInitial: { x: number; y: number; color: string } | null = null;
@@ -184,7 +263,7 @@ class ProjectService {
       if (layer.visible === false) continue;
       const opacity = Math.max(0, Math.min(1, layer.default_transform?.opacity ?? 1));
       if (opacity === 0) continue;
-      const lPixels = layer.frame_pixels?.[frameIndex];
+      const lPixels = $toRaw(layer.frame_pixels?.[frameIndex]) as PixelMap | undefined;
       if (lPixels && Object.keys(lPixels).length > 0) {
         for (const [coordinate, color] of Object.entries(lPixels)) {
           composite[coordinate] = blendPixelColor(composite[coordinate], color, opacity);
@@ -211,6 +290,10 @@ class ProjectService {
   public startLayerTranslation(layerId: string, frameIndex?: number): void {
     const targetLayer = this.state.layers.find((l) => l.id === layerId);
     if (!targetLayer) return;
+    if (targetLayer.rig) {
+      this.beginPoseEdit(layerId, frameIndex ?? 0, 'move', { x: 0, y: 0 });
+      return;
+    }
 
     this.pushUndoSnapshot();
 
@@ -272,8 +355,8 @@ class ProjectService {
     this.redoStack = [];
   }
 
-  private pushUndoSnapshot(): void {
-    this.undoStack.push({ kind: 'snapshot', json: this.getRawJson() });
+  private pushUndoSnapshot(json = this.getRawJson()): void {
+    this.undoStack.push({ kind: 'snapshot', json });
     if (this.undoStack.length > this.maxHistoryLength) {
       this.undoStack.shift();
     }
@@ -298,6 +381,9 @@ class ProjectService {
       });
     }
     this.pendingPixelEdit = changes.length > 0 ? changes : null;
+    this.riggedEditJson = targets.some(({ layerId }) => this.state.layers.find((l) => l.id === layerId)?.rig)
+      ? this.getRawJson()
+      : null;
   }
 
   /** Closes the recording opened by `beginPixelEdit` and pushes it onto the undo stack. */
@@ -305,6 +391,8 @@ class ProjectService {
     const changes = this.pendingPixelEdit;
     this.pendingPixelEdit = null;
     if (!changes) return;
+
+    if (this.commitRiggedEdit(changes)) return;
 
     let touched = false;
     for (const change of changes) {
@@ -505,6 +593,7 @@ class ProjectService {
       for (const layer of this.state.layers) {
         if (layer.visible === undefined) layer.visible = true;
         layer.frame_pixels = {};
+        if (layer.rig) layer.rig = this.decodeRig(layer.rig);
       }
       this.state.animations = clips;
       this.state.activeAnimationId =
@@ -558,6 +647,8 @@ class ProjectService {
         total_frames: clip.total_frames ?? this.state.meta.total_frames,
         cels,
         layer_groups: clip.layer_groups || {},
+        poses: clip.poses || {},
+        loop: clip.loop === true,
       };
     });
 
@@ -681,6 +772,8 @@ class ProjectService {
     this.invalidateAllFrames();
     const currentTotal = this.state.meta.total_frames;
     const insertIndex = Math.max(0, Math.min(targetIndex, currentTotal));
+
+    this.remapPoses((frame) => (frame >= insertIndex ? frame + 1 : frame));
 
     // Shift keyframes at or beyond insertIndex
     this.state.layers.forEach((layer) => {
@@ -841,6 +934,7 @@ class ProjectService {
       }
     });
     this.state.frame_pixels = nextPixels;
+    this.rebakeAllFrames();
 
     this.updateJson();
     if (notify) this.notify();
@@ -861,6 +955,11 @@ class ProjectService {
     this.pushUndoSnapshot();
     this.invalidateAllFrames();
     const newFrameIndex = this.state.meta.total_frames;
+    for (const layer of this.state.layers) {
+      if (layer.rig && layer.poses?.length) {
+        layer.poses = [...layer.poses, { ...this.poseAt(layer, frameIndex), frame: newFrameIndex, easing: 'linear' }];
+      }
+    }
     this.state.meta.total_frames += 1;
 
     this.state.layers.forEach((layer) => {
@@ -881,6 +980,7 @@ class ProjectService {
       }
     });
     this.state.frame_pixels[newFrameIndex] = { ...(this.state.frame_pixels[frameIndex] || {}) };
+    this.rebakeAllFrames();
 
     this.updateJson();
     this.notify();
@@ -894,6 +994,7 @@ class ProjectService {
     if (this.state.meta.total_frames <= 1) return;
     if (recordHistory) this.pushUndoSnapshot();
     this.invalidateAllFrames();
+    this.remapPoses((frame) => (frame === frameIndex ? null : frame > frameIndex ? frame - 1 : frame));
 
     this.state.layers.forEach((layer) => {
       if (!layer.tracks) return;
@@ -947,6 +1048,7 @@ class ProjectService {
     this.state.frame_pixels = nextPixels;
 
     this.state.meta.total_frames -= 1;
+    this.rebakeAllFrames();
     this.updateJson();
     if (notify) this.notify();
   }
@@ -1027,6 +1129,7 @@ class ProjectService {
     this.state.layers.forEach((l, i) => {
       l.z_index = i;
     });
+    this.rebakeAllFrames(true);
 
     if (this.state.selectedLayerId === layerId || !this.state.layers.some((l) => l.id === this.state.selectedLayerId)) {
       const nextLayer = this.state.layers[Math.min(idx, this.state.layers.length - 1)] || this.state.layers[0];
@@ -1159,6 +1262,7 @@ class ProjectService {
     });
 
     this.state.layers = [...this.state.layers];
+    this.bakeRigged();
     const total = this.state.meta.total_frames || Object.keys(this.state.frame_pixels).length || 1;
     for (let fIdx = 0; fIdx < total; fIdx++) {
       this.recomposeFrame(fIdx);
@@ -1215,6 +1319,7 @@ class ProjectService {
     if (layer && layer.parent_id) {
       this.pushUndoSnapshot();
       layer.relative_to_parent = layer.relative_to_parent === false ? true : false;
+      this.rebakeAllFrames();
       this.updateJson();
       this.notify();
     }
@@ -1233,6 +1338,12 @@ class ProjectService {
   ): void {
     const targetLayer = this.state.layers.find((l) => l.id === layerId);
     if (!targetLayer) return;
+
+    if (this.poseEdit) {
+      this.nudgePoseEdit(deltaX, deltaY);
+      if (isFinal) this.finishPoseEdit();
+      return;
+    }
 
     const fIdx = typeof frameIndex === "number" ? frameIndex : (this.layerDragInitialFrame ?? 0);
 
@@ -1431,6 +1542,7 @@ class ProjectService {
       }
       return f;
     };
+    this.remapPoses(remap);
 
     this.state.layers.forEach((layer) => {
       if (!layer.tracks) return;
@@ -1455,6 +1567,7 @@ class ProjectService {
         layer.tracks.sprite_frame.sort((a, b) => a.frame - b.frame);
       }
     });
+    this.rebakeAllFrames();
 
     this.updateJson();
     this.notify();
@@ -1481,7 +1594,7 @@ class ProjectService {
       (layerId && this.state.layers.find((l) => l.id === layerId)) ||
       this.state.layers.find((l) => l.id === this.state.selectedLayerId) ||
       this.state.layers[0];
-    if (!targetLayer) return;
+    if (!targetLayer || targetLayer.rig) return;
     if (!targetLayer.frame_pixels) targetLayer.frame_pixels = {};
 
     const startPixels = targetLayer.frame_pixels[startFrame] || {};
@@ -1728,6 +1841,466 @@ class ProjectService {
     return true;
   }
 
+  // --- Cut-out rig ---
+  private isLooping(): boolean {
+    return this.state.animations.find((clip) => clip.id === this.state.activeAnimationId)?.loop === true;
+  }
+
+  private rigContext(): RigContext {
+    return {
+      // Raw layers: the solver walks the hierarchy per frame and must not pay for proxies.
+      layers: this.state.layers.map((layer) => $toRaw(layer) as LayerData),
+      total: Math.max(1, this.state.meta.total_frames || 1),
+      loop: this.isLooping(),
+      sway: this.sway,
+    };
+  }
+
+  private poseAt(layer: LayerData, frame: number): Pose {
+    return samplePose(layer.poses, frame, Math.max(1, this.state.meta.total_frames || 1), this.isLooping());
+  }
+
+  /**
+   * Bakes rigged cels. Without `frames` the whole clip is redone, follow-through included.
+   * Returns the frames that look different; equal cels keep their identity, and with it
+   * their cached encoding and thumbnail.
+   */
+  private bakeRigged(frames?: number[], only?: Set<string>): Set<number> {
+    const changed = new Set<number>();
+    if (!this.state.layers.some((layer) => layer.rig)) return changed;
+    if (!frames) this.sway = computeSway(this.rigContext());
+    const context = this.rigContext();
+    const targets = frames ?? Array.from({ length: context.total }, (_, frame) => frame);
+    const { canvas_width: width, canvas_height: height } = this.state.meta;
+
+    context.layers.forEach((raw, index) => {
+      if (!raw.rig || (only && !only.has(raw.id))) return;
+      const layer = this.state.layers[index];
+      const old = ($toRaw((raw as LayerData).frame_pixels) || {}) as Record<number, PixelMap>;
+      const cels: Record<number, PixelMap> = frames ? { ...old } : {};
+      for (const frame of targets) {
+        const pose = samplePose(raw.poses, frame, context.total, context.loop);
+        const drawing = $toRaw(raw.rig.drawings[pose.drawing] ?? raw.rig.drawings[0]) as PixelMap;
+        const baked = bakeDrawing(drawing, worldMatrix(context, raw, frame), width, height);
+        const before = $toRaw(old[frame]) as PixelMap | undefined;
+        if (before && samePixels(before, baked)) {
+          cels[frame] = before;
+        } else {
+          cels[frame] = baked;
+          changed.add(frame);
+        }
+      }
+      layer.frame_pixels = cels;
+    });
+    return changed;
+  }
+
+  private rebakeAllFrames(force = false): void {
+    if (!force && !this.state.layers.some((layer) => layer.rig)) return;
+    const changed = this.bakeRigged();
+    const total = Math.max(1, this.state.meta.total_frames || 1);
+    for (let frame = 0; frame < total; frame++) {
+      if (force || changed.has(frame)) this.recomposeFrame(frame);
+    }
+  }
+
+  private finishRigChange(): void {
+    this.rebakeAllFrames();
+    this.updateJson();
+    this.notify();
+  }
+
+  /** Moves pose keys along with their frames; a null target drops the key. */
+  private remapPoses(remap: (frame: number) => number | null): void {
+    for (const layer of this.state.layers) {
+      if (!layer.poses?.length) continue;
+      const kept: PoseKey[] = [];
+      for (const key of layer.poses) {
+        const frame = remap(key.frame);
+        if (frame !== null) kept.push({ ...key, frame });
+      }
+      // A part posed by a single key must not snap back to rest when that frame goes.
+      if (!kept.length) kept.push({ ...layer.poses[0], frame: 0 });
+      layer.poses = kept.sort((a, b) => a.frame - b.frame);
+    }
+  }
+
+  /**
+   * Turns a layer into a rig part. Existing frames are kept: every distinct cel becomes
+   * a drawing, keyed on the frames that used it.
+   */
+  private rigLayer(layer: LayerData, joint: Point): void {
+    this.syncActiveAnimation();
+    const drawings: PixelMap[] = [];
+    const known = new Map<string, number>();
+    const drawingFor = (cel: PixelMap | undefined): number => {
+      const signature = JSON.stringify(cel ? this.encodeCached(cel) : null);
+      let index = known.get(signature);
+      if (index === undefined) {
+        index = drawings.length;
+        drawings.push({ ...(cel || {}) });
+        known.set(signature, index);
+      }
+      return index;
+    };
+
+    // The active clip goes first so that drawing 0 is what the user is looking at.
+    const clips = [...this.state.animations].sort((a, b) =>
+      Number(b.id === this.state.activeAnimationId) - Number(a.id === this.state.activeAnimationId));
+    for (const clip of clips) {
+      if (!clip.poses) clip.poses = {};
+      const cels = clip.cels[layer.id];
+      if (!cels) continue;
+      const keys: PoseKey[] = [];
+      for (let frame = 0; frame < clip.total_frames; frame++) {
+        const drawing = drawingFor(cels[frame]);
+        if (keys.at(-1)?.drawing !== drawing) keys.push({ ...REST_POSE, frame, drawing, easing: 'linear' });
+      }
+      // One unchanged drawing at rest needs no key at all.
+      clip.poses[layer.id] = keys.length === 1 && keys[0].drawing === 0 ? [] : keys;
+      if (clip.layer_groups) clip.layer_groups[layer.id] = [];
+      if (clip.id === this.state.activeAnimationId) layer.poses = clip.poses[layer.id].map((key) => ({ ...key }));
+    }
+    if (!layer.poses) layer.poses = [];
+    layer.groups = [];
+    layer.rig = { joint, drawings: drawings.length ? drawings : [{}], bend: 1, sway: 0 };
+  }
+
+  /**
+   * Places the joint of a part, rigging the layer on first use. `point` is on the posed
+   * frame. A part without a parent is attached to the part found under the joint, so a
+   * character is assembled with one click per part. Only existing parts qualify: the
+   * torso, placed first, must not hang from an arm that happens to be drawn over it.
+   */
+  public placeJoint(layerId: string, frame: number, point: Point): void {
+    const layer = this.state.layers.find((l) => l.id === layerId);
+    if (!layer) return;
+    this.pushUndoSnapshot();
+
+    if (!layer.rig) {
+      this.rigLayer(layer, { ...point });
+      if (!layer.parent_id) {
+        const own = rigSubtree(this.rigContext().layers, layerId);
+        const under = [...this.state.layers]
+          .sort((a, b) => (b.z_index ?? 0) - (a.z_index ?? 0))
+          .find((l) => l.rig && !own.has(l.id) && l.visible !== false && l.frame_pixels?.[frame]?.[`${point.x},${point.y}`]);
+        if (under) {
+          layer.parent_id = under.id;
+          layer.relative_to_parent = true;
+        }
+      }
+    } else {
+      const context = this.rigContext();
+      const inverse = invert(worldMatrix(context, context.layers.find((l) => l.id === layerId)!, frame));
+      if (inverse) {
+        const bind = applyMatrix(inverse, { x: point.x + 0.5, y: point.y + 0.5 });
+        layer.rig = { ...layer.rig, joint: { x: Math.floor(bind.x), y: Math.floor(bind.y) } };
+      }
+    }
+    this.finishRigChange();
+  }
+
+  public setLayerParent(layerId: string, parentId: string | null): void {
+    const layer = this.state.layers.find((l) => l.id === layerId);
+    if (!layer || layer.parent_id === parentId) return;
+    // Unlinked children count too: a cycle is a cycle whether or not it moves pixels.
+    for (let at = parentId; at; at = this.state.layers.find((l) => l.id === at)?.parent_id ?? null) {
+      if (at === layerId) return;
+    }
+    this.pushUndoSnapshot();
+    layer.parent_id = parentId;
+    this.finishRigChange();
+  }
+
+  public setRigOptions(layerId: string, options: { sway?: number; bend?: 1 | -1 }): void {
+    const layer = this.state.layers.find((l) => l.id === layerId);
+    if (!layer?.rig) return;
+    this.pushUndoSnapshot();
+    layer.rig = { ...layer.rig, ...options };
+    this.finishRigChange();
+  }
+
+  /** Writes a key at `frame`, starting from the pose already visible there. */
+  private writeKey(layer: LayerData, frame: number, change: Partial<Pose> & { easing?: PoseEasing }): void {
+    const keys = layer.poses || [];
+    const current = keys.find((key) => key.frame === frame);
+    const previous = keys.filter((key) => key.frame < frame).at(-1);
+    const next: PoseKey = {
+      ...this.poseAt(layer, frame),
+      frame,
+      easing: current?.easing ?? previous?.easing ?? 'easeInOut',
+      ...change,
+    };
+    const kept = keys.filter((key) => key.frame !== frame);
+    // The first key away from frame 0 would otherwise pose the whole clip.
+    if (!kept.length && frame > 0 && !current) kept.push({ ...REST_POSE, frame: 0, easing: next.easing });
+    layer.poses = [...kept, next].sort((a, b) => a.frame - b.frame);
+  }
+
+  public setPose(layerId: string, frame: number, change: Partial<Pose> & { easing?: PoseEasing }): void {
+    const layer = this.state.layers.find((l) => l.id === layerId);
+    if (!layer?.rig) return;
+    this.pushUndoSnapshot();
+    this.writeKey(layer, frame, change);
+    this.finishRigChange();
+  }
+
+  /** Keys every part as it is seen on `frame`, so later edits cannot disturb the pose. */
+  public keyAllParts(frame: number, easing?: PoseEasing): void {
+    this.pushUndoSnapshot();
+    for (const layer of this.state.layers) {
+      if (layer.rig) this.writeKey(layer, frame, easing ? { easing } : {});
+    }
+    this.finishRigChange();
+  }
+
+  /** Removes the key of one part, or of every part when `layerId` is null. */
+  public deletePoseKey(layerId: string | null, frame: number): void {
+    const layers = this.state.layers.filter((layer) =>
+      (layerId === null || layer.id === layerId) && layer.poses?.some((key) => key.frame === frame));
+    if (!layers.length) return;
+    this.pushUndoSnapshot();
+    for (const layer of layers) layer.poses = layer.poses!.filter((key) => key.frame !== frame);
+    this.finishRigChange();
+  }
+
+  public copyPose(frame: number): void {
+    this.poseClipboard = new Map(
+      this.state.layers.filter((layer) => layer.rig).map((layer) => [layer.id, this.poseAt(layer, frame)])
+    );
+  }
+
+  public hasCopiedPose(): boolean {
+    return !!this.poseClipboard?.size;
+  }
+
+  /**
+   * Pastes the copied pose as keys. `swapSides` exchanges paired limbs (front/back,
+   * left/right...), which turns one half of a walk or run cycle into the other.
+   */
+  public pastePose(frame: number, swapSides = false): void {
+    if (!this.poseClipboard?.size) return;
+    this.pushUndoSnapshot();
+    for (const layer of this.state.layers) {
+      if (!layer.rig) continue;
+      const opposite = swapSides ? oppositeName(layer.name) : null;
+      const source = opposite && this.state.layers.find((l) => l.rig && l.name.toLowerCase() === opposite);
+      const pose = this.poseClipboard.get(source ? source.id : layer.id);
+      if (!pose) continue;
+      // Drawings belong to their own part, so a swapped limb keeps the one it shows.
+      this.writeKey(layer, frame, source ? { ...pose, drawing: this.poseAt(layer, frame).drawing } : pose);
+    }
+    this.finishRigChange();
+  }
+
+  /** Adds an alternative drawing, starting as a copy, and shows it from `frame` on. */
+  public addDrawing(layerId: string, frame: number): void {
+    const layer = this.state.layers.find((l) => l.id === layerId);
+    if (!layer?.rig) return;
+    this.pushUndoSnapshot();
+    const current = this.poseAt(layer, frame).drawing;
+    layer.rig = { ...layer.rig, drawings: [...layer.rig.drawings, { ...layer.rig.drawings[current] }] };
+    this.writeKey(layer, frame, { drawing: layer.rig.drawings.length - 1 });
+    this.finishRigChange();
+  }
+
+  public setClipLoop(loop: boolean): void {
+    const clip = this.state.animations.find((c) => c.id === this.state.activeAnimationId);
+    if (!clip || (clip.loop === true) === loop) return;
+    this.pushUndoSnapshot();
+    this.state.animations.find((c) => c.id === this.state.activeAnimationId)!.loop = loop;
+    this.finishRigChange();
+  }
+
+  /** Sets the clip length in one step instead of adding or deleting frames one by one. */
+  public setTotalFrames(count: number): void {
+    const next = Math.max(1, Math.min(240, Math.floor(count) || 1));
+    if (next === this.state.meta.total_frames) return;
+    this.pushUndoSnapshot();
+    while (this.state.meta.total_frames < next) {
+      this.insertFrame(this.state.meta.total_frames, true, false, false);
+    }
+    while (this.state.meta.total_frames > next) {
+      this.deleteFrame(this.state.meta.total_frames - 1, false, false);
+    }
+    this.updateJson();
+    this.notify();
+  }
+
+  /** The part under a point: the active one if it is there, otherwise the topmost. */
+  public pickPart(frame: number, point: Point): string | null {
+    const key = `${point.x},${point.y}`;
+    const hit = this.state.layers.filter((layer) =>
+      layer.rig && layer.visible !== false && layer.frame_pixels?.[frame]?.[key]);
+    if (hit.some((layer) => layer.id === this.state.selectedLayerId)) return this.state.selectedLayerId;
+    return hit.sort((a, b) => (b.z_index ?? 0) - (a.z_index ?? 0))[0]?.id ?? null;
+  }
+
+  public beginPoseEdit(layerId: string, frame: number, tool: PoseTool, start: Point): boolean {
+    const context = this.rigContext();
+    const layer = context.layers.find((l) => l.id === layerId);
+    if (!layer?.rig) return false;
+    const parent = tool === 'reach' ? rigParent(context, layer) : undefined;
+    // Only a real two-bone chain can reach; a part hanging from the body just turns.
+    const chained = !!parent && !!rigParent(context, parent);
+    const inverse = invert(worldMatrix(context, layer, frame));
+    if (!inverse) return false;
+    const moved = chained ? [layer.id, parent!.id] : [layer.id];
+    this.poseEdit = {
+      layerId,
+      frame,
+      tool: tool === 'reach' && !chained ? 'rotate' : tool,
+      start,
+      last: start,
+      grabbed: applyMatrix(inverse, start),
+      initial: new Map(moved.map((id) => {
+        const keys = this.state.layers.find((l) => l.id === id)?.poses || [];
+        return [id, keys.map((key) => ({ ...key }))];
+      })),
+      subtree: rigSubtree(context.layers, moved.at(-1)!),
+      turned: 0,
+      touched: false,
+    };
+    return true;
+  }
+
+  /** True while a pose gesture is being dragged and only the visible frame is current. */
+  public isPosing(): boolean {
+    return this.poseEdit?.touched === true;
+  }
+
+  private nudgePoseEdit(dx: number, dy: number): void {
+    if (this.poseEdit && (dx || dy)) {
+      this.updatePoseEdit({ x: this.poseEdit.last.x + dx, y: this.poseEdit.last.y + dy });
+    }
+  }
+
+  /** Follows the pointer. Only the visible frame is baked until the gesture ends. */
+  public updatePoseEdit(point: Point): void {
+    const edit = this.poseEdit;
+    if (!edit || (point.x === edit.last.x && point.y === edit.last.y)) return;
+    if (!edit.touched) {
+      this.pushUndoSnapshot();
+      edit.touched = true;
+    }
+    const layer = this.state.layers.find((l) => l.id === edit.layerId)!;
+
+    if (edit.tool === 'rotate') {
+      // Accumulated step by step, so dragging past half a turn keeps winding.
+      const context = this.rigContext();
+      edit.turned += aimDelta(context, context.layers.find((l) => l.id === edit.layerId)!, edit.frame, edit.last, point);
+    }
+    edit.last = point;
+    for (const [id, keys] of edit.initial) {
+      this.state.layers.find((l) => l.id === id)!.poses = keys.map((key) => ({ ...key }));
+    }
+
+    const pose = this.poseAt(layer, edit.frame);
+    if (edit.tool === 'rotate') {
+      this.writeKey(layer, edit.frame, { rotation: Math.round(pose.rotation + edit.turned) });
+    } else if (edit.tool === 'move') {
+      const context = this.rigContext();
+      const parent = rigParent(context, context.layers.find((l) => l.id === edit.layerId)!);
+      const inverse = parent ? invert(worldMatrix(context, parent, edit.frame)) : null;
+      const dx = point.x - edit.start.x;
+      const dy = point.y - edit.start.y;
+      this.writeKey(layer, edit.frame, {
+        x: Math.round(pose.x + (inverse ? inverse[0] * dx + inverse[2] * dy : dx)),
+        y: Math.round(pose.y + (inverse ? inverse[1] * dx + inverse[3] * dy : dy)),
+      });
+    } else {
+      const context = this.rigContext();
+      const turn = solveReach(context, context.layers.find((l) => l.id === edit.layerId)!, edit.frame, edit.grabbed, point);
+      const upper = this.state.layers.find((l) => l.id === layer.parent_id);
+      if (turn && upper) {
+        // Tenths of a degree: whole degrees make a planted foot tremble.
+        const round = (angle: number) => Math.round(angle * 10) / 10;
+        const upperPose = this.poseAt(upper, edit.frame);
+        this.writeKey(upper, edit.frame, { rotation: round(upperPose.rotation + turn.upper) });
+        this.writeKey(layer, edit.frame, { rotation: round(pose.rotation + turn.lower) });
+      }
+    }
+
+    this.bakeRigged([edit.frame], edit.subtree);
+    this.recomposeFrame(edit.frame);
+    this.updateJson();
+    this.notify();
+  }
+
+  /** Ends the gesture and bakes the whole clip. Returns whether anything moved. */
+  public finishPoseEdit(): boolean {
+    const edit = this.poseEdit;
+    this.poseEdit = null;
+    if (!edit?.touched) return false;
+    this.finishRigChange();
+    return true;
+  }
+
+  /**
+   * Redirects a finished pixel edit into the drawings of the rigged parts it touched.
+   * Returns false when no part is involved and the ordinary cel history applies.
+   */
+  private commitRiggedEdit(changes: PixelChange[]): boolean {
+    const json = this.riggedEditJson;
+    this.riggedEditJson = null;
+    if (json === null) return false;
+
+    const context = this.rigContext();
+    const { canvas_width: width, canvas_height: height } = this.state.meta;
+    let touched = false;
+    for (const change of changes) {
+      const layer = this.state.layers.find((l) => l.id === change.layerId);
+      if (!layer) continue;
+      const after = layer.frame_pixels?.[change.frame] || {};
+      if (!layer.rig) {
+        touched = touched || JSON.stringify(after) !== JSON.stringify(change.before);
+        continue;
+      }
+      const raw = context.layers.find((l) => l.id === layer.id)!;
+      const index = this.poseAt(layer, change.frame).drawing;
+      const drawing = $toRaw(layer.rig.drawings[index] ?? layer.rig.drawings[0]) as PixelMap;
+      const next = unbakeEdit(drawing, worldMatrix(context, raw, change.frame), change.before, after, width, height);
+      if (!next) continue;
+      layer.rig = { ...layer.rig, drawings: layer.rig.drawings.map((d, i) => (i === index ? next : d)) };
+      touched = true;
+    }
+    if (touched) this.pushUndoSnapshot(json);
+    this.rebakeAllFrames();
+    return true;
+  }
+
+  public getPoseAt(layerId: string, frame: number): Pose | null {
+    const layer = this.state.layers.find((l) => l.id === layerId);
+    return layer?.rig ? this.poseAt(layer, frame) : null;
+  }
+
+  /** Everything the rig panel and the canvas overlay need about the active part. */
+  public getRigView(frame: number): RigView {
+    const context = this.rigContext();
+    const layer = this.state.layers.find((l) => l.id === this.state.selectedLayerId);
+    const joints = context.layers.filter((l) => l.rig).map((l) => {
+      const at = applyMatrix(worldMatrix(context, l, frame), { x: l.rig!.joint.x + 0.5, y: l.rig!.joint.y + 0.5 });
+      return { id: l.id, parentId: rigParent(context, l)?.id ?? null, x: at.x, y: at.y };
+    });
+    const pose = layer?.rig ? this.poseAt(layer, frame) : { ...REST_POSE };
+    const key = layer?.poses?.find((k) => k.frame === frame);
+    const held = layer?.poses?.filter((k) => k.frame <= frame).at(-1);
+    return {
+      rigged: !!layer?.rig,
+      parentId: layer?.parent_id ?? null,
+      pose,
+      hasKey: !!key,
+      easing: (key ?? held)?.easing ?? 'easeInOut',
+      drawings: layer?.rig?.drawings.length ?? 0,
+      sway: layer?.rig?.sway ?? 0,
+      bend: layer?.rig?.bend ?? 1,
+      loop: this.isLooping(),
+      joints,
+      activeKeys: layer?.rig ? (layer.poses || []).map((k) => k.frame) : [],
+      anyKeys: [...new Set(this.state.layers.flatMap((l) => (l.rig ? (l.poses || []).map((k) => k.frame) : [])))],
+    };
+  }
+
   // --- Layer Frame Groups ---
   public createFrameGroup(
     layerId: string,
@@ -1769,7 +2342,7 @@ class ProjectService {
   public linkFrames(layerId: string, startFrame: number): LayerFrameGroup | null {
     const layer = this.state.layers.find((candidate) => candidate.id === layerId);
     const total = this.state.meta.total_frames;
-    if (!layer || startFrame < 0 || startFrame >= total - 1) return null;
+    if (!layer || layer.rig || startFrame < 0 || startFrame >= total - 1) return null;
     if (layer.groups?.some((group) =>
       startFrame >= group.start_frame && startFrame <= group.end_frame ||
       startFrame + 1 >= group.start_frame && startFrame + 1 <= group.end_frame
@@ -1941,10 +2514,12 @@ class ProjectService {
     activeClip.total_frames = this.state.meta.total_frames;
     activeClip.fps = this.state.meta.fps;
     if (!activeClip.layer_groups) activeClip.layer_groups = {};
+    const poses: Record<string, PoseKey[]> = {};
 
     const cels: Record<string, Record<number, PixelMap>> = {};
     this.state.layers.forEach((layer) => {
       activeClip.layer_groups![layer.id] = layer.groups ? [...layer.groups] : [];
+      if (layer.rig && layer.poses?.length) poses[layer.id] = layer.poses.map((key) => ({ ...key }));
       const frames = layer.frame_pixels || {};
       const kept: Record<number, PixelMap> = {};
       for (const [frameKey, map] of Object.entries(frames)) {
@@ -1953,6 +2528,7 @@ class ProjectService {
       if (Object.keys(kept).length > 0) cels[layer.id] = kept;
     });
     activeClip.cels = cels;
+    activeClip.poses = poses;
   }
 
   /** Loads a clip's cels into the layers, replacing whatever the previous clip left. */
@@ -1961,7 +2537,10 @@ class ProjectService {
       const cels = clip.cels?.[layer.id];
       layer.frame_pixels = cels ? { ...cels } : {};
       layer.groups = clip.layer_groups?.[layer.id] ? [...clip.layer_groups[layer.id]] : [];
+      layer.poses = clip.poses?.[layer.id] ? clip.poses[layer.id].map((key) => ({ ...key })) : [];
     });
+    // Drawings are shared between clips, so stored cels may predate the latest artwork.
+    this.bakeRigged();
     this.invalidateAllFrames();
     const total = Math.max(1, this.state.meta.total_frames || 1);
     for (let i = 0; i < total; i++) {
@@ -1982,6 +2561,7 @@ class ProjectService {
       total_frames: 1,
       cels: {},
       layer_groups: {},
+      poses: {},
     };
     this.state.animations.push(newClip);
     this.state.animations = [...this.state.animations];
@@ -2056,6 +2636,33 @@ class ProjectService {
     }
   }
 
+  private encodeCached(pixels: PixelMap): EncodedCel | null {
+    const cel = $toRaw(pixels) as PixelMap;
+    const { canvas_width: width, canvas_height: height } = this.state.meta;
+    let cached = encodedCels.get(cel);
+    // The canvas size is part of the encoding, so a resize invalidates the cache.
+    if (!cached || cached.width !== width || cached.height !== height) {
+      cached = { width, height, encoded: encodeCel(cel, width, height) };
+      encodedCels.set(cel, cached);
+    }
+    return cached.encoded;
+  }
+
+  private encodeRig(rig: LayerRig): object {
+    return { ...rig, joint: { ...rig.joint }, drawings: rig.drawings.map((drawing) => this.encodeCached(drawing)) };
+  }
+
+  private decodeRig(rig: any): LayerRig {
+    const { canvas_width: width, canvas_height: height } = this.state.meta;
+    const drawings = (rig.drawings || []).map((cel: EncodedCel | null) => decodeCel(cel, width, height));
+    return {
+      joint: { x: rig.joint?.x ?? Math.floor(width / 2), y: rig.joint?.y ?? Math.floor(height / 2) },
+      drawings: drawings.length ? drawings : [{}],
+      bend: rig.bend === -1 ? -1 : 1,
+      sway: Math.max(0, Math.min(1, rig.sway ?? 0)),
+    };
+  }
+
   /**
    * Serializes the document in the v2 format: layers carry the skeleton, each animation
    * clip owns its artwork as run-length encoded cels, and the composite is left out
@@ -2063,8 +2670,6 @@ class ProjectService {
    */
   private buildJson(): string {
     this.syncActiveAnimation();
-    const width = this.state.meta.canvas_width;
-    const height = this.state.meta.canvas_height;
 
     const layers = this.state.layers.map((layer) => ({
       id: layer.id,
@@ -2079,6 +2684,7 @@ class ProjectService {
       pivot: layer.pivot,
       relative_to_parent: layer.relative_to_parent !== false,
       tracks: layer.tracks,
+      rig: layer.rig ? this.encodeRig(layer.rig) : undefined,
     }));
 
     const animations = this.state.animations.map((clip) => {
@@ -2086,14 +2692,8 @@ class ProjectService {
       for (const [layerId, frames] of Object.entries(clip.cels || {})) {
         const encodedFrames: Record<number, EncodedCel> = {};
         for (const [frameKey, map] of Object.entries(frames)) {
-          const cel = map as PixelMap;
-          let cached = encodedCels.get(cel);
-          // The canvas size is part of the encoding, so a resize invalidates the cache.
-          if (!cached || cached.width !== width || cached.height !== height) {
-            cached = { width, height, encoded: encodeCel(cel, width, height) };
-            encodedCels.set(cel, cached);
-          }
-          if (cached.encoded) encodedFrames[Number(frameKey)] = cached.encoded;
+          const encoded = this.encodeCached(map as PixelMap);
+          if (encoded) encodedFrames[Number(frameKey)] = encoded;
         }
         if (Object.keys(encodedFrames).length > 0) cels[layerId] = encodedFrames;
       }
@@ -2103,6 +2703,8 @@ class ProjectService {
         fps: clip.fps,
         total_frames: clip.total_frames,
         layer_groups: clip.layer_groups || {},
+        poses: clip.poses || {},
+        loop: clip.loop === true,
         cels,
       };
     });
@@ -2194,7 +2796,7 @@ class ProjectService {
       .map(
         (l) =>
           `${l.id}|${l.name}|${l.parent_id ?? ''}|${l.z_index ?? 0}|${l.visible !== false ? 1 : 0}` +
-          `|${l.relative_to_parent !== false ? 1 : 0}|${l.default_transform?.opacity ?? 1}|${l.groups?.length ?? 0}`
+          `|${l.relative_to_parent !== false ? 1 : 0}|${l.rig ? 1 : 0}|${l.default_transform?.opacity ?? 1}|${l.groups?.length ?? 0}`
       )
       .join(';');
   }

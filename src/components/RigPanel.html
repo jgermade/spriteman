@@ -1,0 +1,109 @@
+<script :setup="{
+  t,
+  view,
+  layers,
+  selectedLayerId,
+  totalFrames,
+  canPaste,
+  onSetParent,
+  onSetPose,
+  onSetOptions,
+  onKeyAll,
+  onDeleteKey,
+  onCopyPose,
+  onPastePose,
+  onAddDrawing,
+  onSetFrames,
+  onSetLoop
+}" type="text/typescript">
+  const _d = (module: any) => module?.default ?? module;
+  const Icon = _d(await import('./Icon.html'));
+
+  $: rigged = !!view?.rigged;
+  $: pose = view?.pose || { rotation: 0, x: 0, y: 0, scale_x: 1, scale_y: 1, drawing: 0 };
+  $: parentOptions = (layers || []).filter((layer: any) => layer && layer.id !== selectedLayerId);
+  $: drawingText = `${pose.drawing + 1} / ${Math.max(1, view?.drawings || 1)}`;
+
+  const tidy = (value: number) => String(Math.round((value || 0) * 100) / 100);
+
+  const commitNumber = (e: Event, field: string) => {
+    const value = parseFloat((e.target as HTMLInputElement).value);
+    if (Number.isFinite(value)) onSetPose?.({ [field]: value });
+  };
+
+  const commitPercent = (e: Event, field: string) => {
+    const value = parseFloat((e.target as HTMLInputElement).value);
+    if (Number.isFinite(value)) onSetPose?.({ [field]: value / 100 });
+  };
+
+  const stepDrawing = (delta: number) => {
+    const count = view?.drawings || 1;
+    onSetPose?.({ drawing: (pose.drawing + delta + count) % count });
+  };
+</script>
+
+<section class="rig-panel" :aria-label="t('rig.title')">
+  <div class="rig-row rig-clip-row">
+    <label class="rig-field">{{ t('rig.frames') }}
+      <input type="number" min="1" max="240" data-rig="frames" :value="String(totalFrames || 1)"
+        @change="onSetFrames?.(parseInt($event.target.value, 10))" />
+    </label>
+    <label class="paint-option" :title="t('rig.loop_title')"><input type="checkbox" data-rig="loop" :checked="!!view?.loop"
+        @change="onSetLoop?.($event.target.checked)" />{{ t('rig.loop') }}</label>
+  </div>
+
+  <div class="paint-tools" role="group" :aria-label="t('rig.tools')">
+    <button type="button" class="btn-paint-tool" data-paint-tool="joint" aria-pressed="false" :title="t('rig.joint')" :aria-label="t('rig.joint')"><Icon name="crosshair" :size="16" /></button>
+    <button type="button" class="btn-paint-tool" data-paint-tool="rotate" aria-pressed="false" :title="t('rig.rotate')" :aria-label="t('rig.rotate')"><Icon name="rotate-cw" :size="16" /></button>
+    <button type="button" class="btn-paint-tool" data-paint-tool="reach" aria-pressed="false" :title="t('rig.reach')" :aria-label="t('rig.reach')"><Icon name="bone" :size="16" /></button>
+    <button type="button" class="btn-paint-tool" data-paint-tool="move-part" aria-pressed="false" :title="t('rig.move')" :aria-label="t('rig.move')"><Icon name="move" :size="16" /></button>
+  </div>
+
+  <label class="rig-field">{{ t('rig.parent') }}
+    <select data-rig="parent" @change="onSetParent?.($event.target.value || null)">
+      <option value="" :selected="!view?.parentId">{{ t('rig.no_parent') }}</option>
+      <option :each="layer in parentOptions" :key="layer.id" :value="layer.id" :selected="layer.id === view?.parentId">{{ layer.name }}</option>
+    </select>
+  </label>
+
+  <p :if="!rigged" class="rig-hint">{{ t('rig.hint') }}</p>
+
+  <div :if="rigged" class="rig-pose">
+    <div class="rig-grid">
+      <label class="rig-field">{{ t('rig.angle') }}<input type="number" step="5" data-rig="rotation" :value="tidy(pose.rotation)" @change="commitNumber($event, 'rotation')" /></label>
+      <label class="rig-field">X<input type="number" data-rig="x" :value="tidy(pose.x)" @change="commitNumber($event, 'x')" /></label>
+      <label class="rig-field">Y<input type="number" data-rig="y" :value="tidy(pose.y)" @change="commitNumber($event, 'y')" /></label>
+      <label class="rig-field">{{ t('rig.width') }}<input type="number" step="5" data-rig="scale_x" :value="tidy(pose.scale_x * 100)" @change="commitPercent($event, 'scale_x')" /></label>
+      <label class="rig-field">{{ t('rig.height') }}<input type="number" step="5" data-rig="scale_y" :value="tidy(pose.scale_y * 100)" @change="commitPercent($event, 'scale_y')" /></label>
+      <button type="button" class="rig-button" data-rig="flip" :title="t('rig.flip_title')" @click="onSetPose?.({ scale_x: -pose.scale_x })">{{ t('rig.flip') }}</button>
+    </div>
+
+    <label class="rig-field">{{ t('rig.easing') }}
+      <select data-rig="easing" @change="onSetPose?.({ easing: $event.target.value })">
+        <option :each="name in ['linear', 'easeIn', 'easeOut', 'easeInOut', 'step']" :key="name" :value="name" :selected="name === view?.easing">{{ t(`rig.easing_${name}`) }}</option>
+      </select>
+    </label>
+
+    <div class="rig-row">
+      <span class="rig-label">{{ t('rig.drawing') }}</span>
+      <button type="button" class="rig-button" data-rig="drawing-prev" :aria-label="t('rig.drawing_prev')" :title="t('rig.drawing_prev')" :disabled="(view?.drawings || 1) < 2" @click="stepDrawing(-1)">‹</button>
+      <output data-rig="drawing">{{ drawingText }}</output>
+      <button type="button" class="rig-button" data-rig="drawing-next" :aria-label="t('rig.drawing_next')" :title="t('rig.drawing_next')" :disabled="(view?.drawings || 1) < 2" @click="stepDrawing(1)">›</button>
+      <button type="button" class="rig-button" data-rig="drawing-add" :title="t('rig.drawing_add_title')" @click="onAddDrawing?.()">{{ t('rig.drawing_add') }}</button>
+    </div>
+
+    <label class="rig-field" :title="t('rig.sway_title')">{{ t('rig.sway') }}
+      <input type="range" min="0" max="100" step="5" data-rig="sway" :value="String(Math.round((view?.sway || 0) * 100))"
+        @change="onSetOptions?.({ sway: parseInt($event.target.value, 10) / 100 })" />
+    </label>
+    <button type="button" class="rig-button" data-rig="bend" :title="t('rig.bend_title')" @click="onSetOptions?.({ bend: view?.bend === -1 ? 1 : -1 })">{{ t('rig.bend') }}</button>
+  </div>
+
+  <div class="rig-row rig-keys" role="group" :aria-label="t('rig.keys')">
+    <button type="button" class="rig-button" data-rig="key-all" :title="t('rig.key_all_title')" @click="onKeyAll?.()">{{ t('rig.key_all') }}</button>
+    <button type="button" class="rig-button" data-rig="key-delete" :title="t('rig.key_delete_title')" :disabled="!view?.hasKey" @click="onDeleteKey?.()">{{ t('rig.key_delete') }}</button>
+    <button type="button" class="rig-button" data-rig="copy" :title="t('rig.copy_title')" @click="onCopyPose?.()">{{ t('rig.copy') }}</button>
+    <button type="button" class="rig-button" data-rig="paste" :title="t('rig.paste_title')" :disabled="!canPaste" @click="onPastePose?.(false)">{{ t('rig.paste') }}</button>
+    <button type="button" class="rig-button" data-rig="paste-swap" :title="t('rig.paste_swap_title')" :disabled="!canPaste" @click="onPastePose?.(true)">{{ t('rig.paste_swap') }}</button>
+  </div>
+</section>

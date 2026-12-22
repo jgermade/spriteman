@@ -11,3 +11,25 @@
 SVG and Lottie output compact adjacent same-color pixels into horizontal vector runs.
 ICO files embed a lossless PNG, and ANI files use the Windows RIFF/ACON container with
 one embedded ICO frame per animation frame.
+
+
+## Animating a character made of sprites
+
+Each layer is a sprite: the head, the sword, one per limb segment, an effect.
+
+1. Draw every sprite on its own layer, in place.
+2. Pick the **joint** tool and click where each sprite turns, starting with the torso. The
+   others attach to the sprite underneath; change it with *Attached to*, or choose
+   *Nothing* for an independent sprite.
+3. Set the number of frames, go to a frame and pose by dragging: **rotate**, **move**, or
+   **reach** (drag a foot or hand and the whole limb bends). Frames in between are filled in.
+4. Save work with *Copy pose* / *Paste swapped* (the second half of a run cycle),
+   *Cycle*, *Follow-through* (hair, capes) and *New drawing* (turns, smears).
+
+Painting on any frame retouches the sprite everywhere it is used.
+
+![Example built through the UI](examples/wanderer.gif)
+
+`examples/wanderer.spritemotion.json` was made only with mouse and keyboard by
+`scripts/ui-character.mjs`, which also counts the actions. It needs Playwright and
+`npx vite --port 3111` running.

@@ -48,25 +48,39 @@ export function encodeCel(pixels: PixelMap | undefined | null, width: number, he
     return index + 1; // 0 is reserved for transparent
   };
 
+  // Visit painted pixels only: a limb covers a sliver of the canvas, and probing every
+  // cell with a string key made each undo snapshot scale with canvas area.
+  const cells: Array<[number, string]> = [];
+  for (const key of keys) {
+    const comma = key.indexOf(',');
+    const x = Number(key.slice(0, comma));
+    const y = Number(key.slice(comma + 1));
+    if (x >= 0 && y >= 0 && x < width && y < height) cells.push([y * width + x, pixels[key]]);
+  }
+  cells.sort((a, b) => a[0] - b[0]);
+
   const runs: number[] = [];
   let runLength = 0;
   let runValue = 0;
-  let painted = 0;
-
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const color = pixels[`${x},${y}`];
-      const value = color === undefined ? 0 : indexOf(color);
-      if (value !== 0) painted++;
-      if (value === runValue) {
-        runLength++;
-      } else {
-        if (runLength > 0) runs.push(runLength, runValue);
-        runValue = value;
-        runLength = 1;
-      }
+  let position = 0;
+  const painted = cells.length;
+  const extend = (length: number, value: number): void => {
+    if (length === 0) return;
+    if (value === runValue) {
+      runLength += length;
+      return;
     }
+    if (runLength > 0) runs.push(runLength, runValue);
+    runValue = value;
+    runLength = length;
+  };
+
+  for (const [at, color] of cells) {
+    extend(at - position, 0);
+    extend(1, indexOf(color));
+    position = at + 1;
   }
+  extend(width * height - position, 0);
   if (runLength > 0) runs.push(runLength, runValue);
 
   // Everything the map held was out of bounds.

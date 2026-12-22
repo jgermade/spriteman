@@ -27,8 +27,11 @@
       margin-left: 1.1rem;
     }
 
+    /* Names give way to the actions; the actions never leave the row. */
     .layer-title-group {
       display: flex;
+      flex: 1 1 auto;
+      min-width: 0;
       align-items: center;
       gap: 0.35rem;
     }
@@ -118,6 +121,7 @@
       display: inline-flex;
       align-items: center;
       gap: 0.25rem;
+      min-width: 0;
       overflow: hidden;
     }
 
@@ -383,3 +387,18 @@
       box-shadow: 0 0 8px rgba(228, 59, 68, 0.6);
     }
 
+
+    .layer-actions { flex: 0 0 auto; }
+
+    /* Attached sprites have one more button, so the room goes to the name until the row
+       is in use. The space is kept free on touch screens, where nothing can hover. */
+    @media (hover: hover) {
+      .layer-item.is-child:not(:hover):not(:focus-within):not(.active) .btn-layer-delete,
+      .layer-item.is-child:not(:hover):not(:focus-within):not(.active) .layer-opacity-select svg {
+        display: none;
+      }
+    }
+
+    .layer-item.is-child { margin-left: 0.7rem; }
+    .layer-item.is-child .layer-title-group { gap: 0.2rem; }
+    .layer-item.is-child .layer-opacity-select { min-width: 0; width: auto; padding: 0 0.3rem; }

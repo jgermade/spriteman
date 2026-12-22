@@ -1,0 +1,92 @@
+    .rig-panel {
+      display: grid;
+      gap: 0.65rem;
+      padding: 0.85rem;
+      background: var(--panel-alt);
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+    }
+
+    .rig-pose { display: grid; gap: 0.6rem; }
+
+    .rig-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.4rem;
+      align-items: end;
+    }
+
+    .rig-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .rig-clip-row { justify-content: space-between; }
+
+    .rig-clip-row input[type='number'] { width: 72px; }
+
+    .rig-field {
+      display: grid;
+      gap: 0.2rem;
+      min-width: 0;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    .rig-label, .rig-row output, .rig-hint {
+      margin: 0;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    .rig-hint { line-height: 1.45; }
+
+    .rig-field input[type='number'], .rig-field select {
+      width: 100%;
+      min-width: 0;
+      height: 30px;
+      padding: 0 0.4rem;
+      border: 1px solid var(--panel-border);
+      border-radius: 5px;
+      background: var(--panel);
+      color: var(--text);
+      font-size: 0.78rem;
+    }
+
+    .rig-field input[type='range'] { width: 100%; accent-color: var(--accent); }
+
+    .rig-button {
+      height: 30px;
+      padding: 0 0.55rem;
+      border: 1px solid var(--panel-border);
+      border-radius: 5px;
+      background: var(--panel);
+      color: var(--text);
+      font-size: 0.74rem;
+      cursor: pointer;
+    }
+
+    .rig-button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+
+    .rig-button:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    .rig-button:focus-visible, .rig-field input:focus-visible, .rig-field select:focus-visible {
+      outline: 2px solid var(--accent) !important;
+      outline-offset: 1px;
+    }
+
+    .cell-pose-key {
+      position: absolute;
+      z-index: 2;
+      right: 4px;
+      bottom: 4px;
+      width: 8px;
+      height: 8px;
+      transform: rotate(45deg);
+      border: 1.5px solid #0284c7;
+      background: #ffffff;
+    }
+
+    .cell-pose-key.is-active-part { background: #0284c7; }
