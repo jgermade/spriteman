@@ -1,0 +1,70 @@
+{
+  "name": "logo",
+  "animations": {
+    "idle": {
+      "image": "idle.png",
+      "fps": 12,
+      "loop": true,
+      "frames": 24,
+      "columns": 24,
+      "frame_width": 24,
+      "frame_height": 24,
+      "anchor": {
+        "x": 12,
+        "y": 36
+      }
+    },
+    "intro": {
+      "image": "intro.png",
+      "fps": 12,
+      "loop": false,
+      "frames": 18,
+      "columns": 18,
+      "frame_width": 28,
+      "frame_height": 38,
+      "anchor": {
+        "x": 14,
+        "y": 48
+      }
+    },
+    "jacks": {
+      "image": "jacks.png",
+      "fps": 12,
+      "loop": true,
+      "frames": 12,
+      "columns": 12,
+      "frame_width": 24,
+      "frame_height": 28,
+      "anchor": {
+        "x": 12,
+        "y": 39
+      }
+    },
+    "wheel": {
+      "image": "wheel.png",
+      "fps": 12,
+      "loop": true,
+      "frames": 16,
+      "columns": 16,
+      "frame_width": 27,
+      "frame_height": 26,
+      "anchor": {
+        "x": 13,
+        "y": 36
+      }
+    },
+    "wave": {
+      "image": "wave.png",
+      "fps": 12,
+      "loop": true,
+      "frames": 20,
+      "columns": 20,
+      "frame_width": 24,
+      "frame_height": 24,
+      "anchor": {
+        "x": 12,
+        "y": 36
+      }
+    }
+  }
+}

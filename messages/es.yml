@@ -208,6 +208,7 @@ settings:
   zoom: "Zoom de píxel:"
 
 welcome:
+  logo: Hacer que el logo se mueva
   tagline: "Editor de sprites animados en pixel art, con jerarquía de capas y motor WebAssembly"
   create_title: Crear proyecto nuevo
   create_hint: Empieza con 1 fotograma

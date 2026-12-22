@@ -45,6 +45,16 @@
   const formatDate = (timestamp: number) => {
     return new Date(timestamp).toLocaleDateString();
   };
+
+  let logo: any = null;
+  let logoFailed = false;
+  await $mounted();
+  const logoCanvas = $self('.welcome-logo canvas');
+  if (logoCanvas) {
+    const { playLogo } = await import('../helpers/logo.helper');
+    logo = await playLogo(logoCanvas).catch(() => null);
+    logoFailed = !logo;
+  }
 </script>
 
 <div class="welcome-screen-view">
@@ -52,7 +62,9 @@
     <!-- Hero Header -->
     <div class="welcome-hero">
       <div class="welcome-hero-avatar">
-        <img src="./icon-192.svg" class="welcome-hero-img" alt="SpriteMotion Icon" width="88" height="88" />
+        <button type="button" class="welcome-logo" :class="{ still: logoFailed }" :aria-label="t('welcome.logo')" :title="t('welcome.logo')" @click="logo?.trick()">
+          <canvas width="32" height="32"></canvas>
+        </button>
       </div>
       <h1 class="welcome-title">{{ t('app.name') }}</h1>
       <p class="welcome-subtitle">{{ t('welcome.tagline') }}</p>

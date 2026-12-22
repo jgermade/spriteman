@@ -208,6 +208,7 @@ settings:
   zoom: "Pixel Zoom:"
 
 welcome:
+  logo: Make the logo move
   tagline: "Pixel art animated sprite editor with skeletal hierarchy & WebAssembly engine"
   create_title: Create New Project
   create_hint: Starts with 1 frame

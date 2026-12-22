@@ -73,3 +73,7 @@ frame, draw it at `position - anchor`; the character then stays still between an
 `columns`, `frame_width` and `frame_height` locate frame `i` on its sheet.
 
 Changing the canvas size moves the artwork with the anchor, and asks before cropping it.
+
+The welcome screen plays these sheets: `src/assets/logo/` is the unzipped *PNG + JSON* export
+of `examples/logo.spritemotion.json`. To change the animated logo, edit that project and
+export it again.
