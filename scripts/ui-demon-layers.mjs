@@ -238,6 +238,48 @@ await phase('fire starting', async () => {
   await pencil(DARK, 1, [[139, 112]]);
 });
 
+/** One stroke that goes around every link of a chain hanging along `curve`. */
+const links = (curve, step = 4.4) => {
+  const centres = [];
+  let left = 0;
+  for (let i = 1; i < curve.length; i++) {
+    const [[ax, ay], [bx, by]] = [curve[i - 1], curve[i]];
+    const length = Math.hypot(bx - ax, by - ay);
+    for (; left <= length; left += step) centres.push([Math.round(ax + ((bx - ax) * left) / length), Math.round(ay + ((by - ay) * left) / length)]);
+    left -= length;
+  }
+  const corners = ([x, y]) => [[x - 1, y - 1], [x + 1, y - 1], [x + 1, y + 1], [x - 1, y + 1]];
+  const nearest = (list, [x, y]) => list.reduce((best, [cx, cy], i) => (
+    Math.hypot(cx - x, cy - y) < Math.hypot(list[best][0] - x, list[best][1] - y) ? i : best), 0);
+  return centres.flatMap((centre, i) => {
+    const ring = corners(centre);
+    const from = nearest(ring, centres[i - 1] ?? centre);
+    const to = nearest(ring, centres[i + 1] ?? centre);
+    return Array.from({ length: 5 + ((to - from + 4) % 4) }, (_, k) => ring[(from + k) % 4]);
+  });
+};
+const SKULL = ['..oooo..', 'ooLLLoo.', 'ooLLLoo.', 'rrooooo.', 'rr###oo.', '.r###o#r', '..roor#r', '..rooor.', '...oro..'];
+
+await phase('right chain', async () => {
+  await ui.selectLayer('chain_r');
+  for (const [frame, curve, [x, y]] of [
+    [7, [[163, 141], [169, 139], [173, 143], [178, 141], [179, 134]], [176, 123]],
+    [8, [[160, 149], [166, 145], [171, 147], [174, 154], [179, 157], [183, 154], [185, 149]], [182, 138]],
+  ]) {
+    await ui.goTo(frame);
+    await ui.useTool('selection');
+    await ui.drag([[0.5, 0.5], [255.5, 255.5]]);
+    await ui.click('[data-selection-action="delete"]');
+    await pencil(BLACK, 1, [...links(curve), [x + 4, y + 7]]);
+    await ui.paint(SKULL, [x + LEFT, y + TOP], { o: CLAW, L: '#e1924d', r: SKIN, '#': BLACK });
+  }
+  // A link that stayed with the robe, loose in the last of the two frames.
+  await ui.selectLayer('body');
+  await ui.useTool('selection');
+  await ui.drag([[158.5 + LEFT, 152.5 + TOP], [161.5 + LEFT, 155.5 + TOP]]);
+  await ui.click('[data-selection-action="delete"]');
+});
+
 await phase('export', async () => {
   await ui.exportProject(output);
   await ui.click('#btn-menu-export');
