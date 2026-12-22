@@ -29,6 +29,7 @@
   const WelcomeScreenComponent = _d(await import('../components/WelcomeScreen.html'));
 
   const { STANDARD_PIXEL_SIZES, PIXEL_ART_PALETTE } = await import('../helpers/palette.helper');
+  const { buildGif } = await import('../helpers/gif.helper');
   const { buildZip } = await import('../helpers/zip.helper');
   const { getDiscreteFrameIndex, getOnionFrameIndex } = await import('../helpers/animation.helper');
   const { mirrorPixels, replacePixelColor } = await import('../helpers/canvas.helper');
@@ -339,10 +340,12 @@
     const active = state.animations.find((animation: any) => animation.id === state.activeAnimationId);
     exportModal.data.frameNumber = selectedFrameIndex + 1;
     exportModal.data.animationName = active?.name || '';
+    exportModal.data.canvasWidth = canvasWidth;
+    exportModal.data.canvasHeight = canvasHeight;
     exportModal.data.open = true;
   };
 
-  const exportSelection = async (scope: string, format: string): Promise<void> => {
+  const exportSelection = async (scope: string, format: string, gif: any): Promise<void> => {
     if (!activeProjectName) return;
     try {
       if (scope === 'project') projectService.refreshAllClips();
@@ -363,6 +366,8 @@
         downloadBlob(new Blob([exportFrameSvg(animation, selectedFrameIndex)], { type: 'image/svg+xml' }), `${animationName}-frame-${selectedFrameIndex + 1}.svg`);
       } else if (scope === 'animation' && format === 'svg') {
         downloadBlob(new Blob([exportAnimationSvg(animation)], { type: 'image/svg+xml' }), `${animationName}.animated.svg`);
+      } else if (scope === 'animation' && format === 'gif') {
+        downloadBlob(new Blob([buildGif(animation, gif) as BlobPart], { type: 'image/gif' }), `${projectName}-${animationName}.gif`);
       } else if (scope === 'animation' && format === 'lottie') {
         downloadBlob(new Blob([exportLottie(animation)], { type: 'application/json' }), `${animationName}.lottie.json`);
       } else if (scope === 'frame' && format === 'ico') {
@@ -1472,7 +1477,9 @@
     open: false,
     frameNumber: 1,
     animationName: '',
-    onExport: (scope: string, format: string) => exportSelection(scope, format),
+    canvasWidth: 64,
+    canvasHeight: 64,
+    onExport: (scope: string, format: string, gif: any) => exportSelection(scope, format, gif),
     onClose: () => {
       if (exportModal?.data) exportModal.data.open = false;
     },

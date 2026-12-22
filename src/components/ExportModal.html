@@ -1,15 +1,23 @@
-<script :setup="{ t, open, frameNumber, animationName, onExport, onClose }" type="text/typescript">
+<script :setup="{ t, open, frameNumber, animationName, canvasWidth, canvasHeight, onExport, onClose }" type="text/typescript">
   const _d = (module: any) => module?.default ?? module;
   const Modal = _d(await import('./Modal.html'));
   const Icon = _d(await import('./Icon.html'));
 
   let scope: 'frame' | 'animation' | 'project' = 'frame';
-  let format: 'svg' | 'png' | 'spritemotion' | 'lottie' | 'ico' | 'ani' = 'svg';
+  let format: 'svg' | 'gif' | 'png' | 'spritemotion' | 'lottie' | 'ico' | 'ani' = 'svg';
   let isExporting = false;
+
+  const { gifScales } = await import('../helpers/gif.helper');
+  let pickedScale = 0;
+  let transparent = true;
+  let background = '#ffffff';
+  let repeat = true;
+  $: gifSizes = gifScales(canvasWidth || 64, canvasHeight || 64);
+  $: gifScale = gifSizes.scales.includes(pickedScale) ? pickedScale : gifSizes.best;
 
   const formatsByScope: Record<string, string[]> = {
     frame: ['svg', 'ico'],
-    animation: ['svg', 'png', 'lottie', 'ani'],
+    animation: ['svg', 'gif', 'png', 'lottie', 'ani'],
     project: ['spritemotion', 'png'],
   };
 
@@ -18,7 +26,7 @@
     if (!formatsByScope[next].includes(format)) format = formatsByScope[next][0] as any;
   };
 
-  const chooseFormat = (next: 'svg' | 'png' | 'spritemotion' | 'lottie' | 'ico' | 'ani') => {
+  const chooseFormat = (next: 'svg' | 'gif' | 'png' | 'spritemotion' | 'lottie' | 'ico' | 'ani') => {
     if (formatsByScope[scope].includes(next)) format = next;
   };
 
@@ -33,7 +41,7 @@
     if (isExporting) return;
     isExporting = true;
     try {
-      await onExport?.(scope, format);
+      await onExport?.(scope, format, { scale: gifScale, background: transparent ? null : background, loop: repeat });
     } finally {
       isExporting = false;
     }
@@ -77,6 +85,11 @@
         <Icon name="file-code" :size="18" />
         <strong>SVG</strong><span>{{ t('export.svg_hint') }}</span>
       </button>
+      <button :if="formatEnabled('gif')" type="button" class="export-format" :class="{ active: format === 'gif' }"
+        @click="chooseFormat('gif')">
+        <Icon name="film" :size="18" />
+        <strong>GIF</strong><span>{{ t('export.gif_hint') }}</span>
+      </button>
       <button :if="formatEnabled('spritemotion')" type="button" class="export-format" :class="{ active: format === 'spritemotion' }"
         @click="chooseFormat('spritemotion')">
         <Icon name="archive" :size="18" />
@@ -103,6 +116,17 @@
         <strong>ANI</strong><span>{{ t('export.ani_hint') }}</span>
       </button>
     </div>
+  </section>
+
+  <section :if="scope === 'animation' && format === 'gif'" class="export-section export-gif">
+    <label class="rig-field">{{ t('export.gif_size') }}
+      <select data-gif="scale" @change="pickedScale = Number($event.target.value)">
+        <option :each="size in gifSizes.scales" :key="size" :value="String(size)" :selected="size === gifScale">{{ size }}× · {{ canvasWidth * size }} × {{ canvasHeight * size }} px</option>
+      </select>
+    </label>
+    <label class="paint-option"><input type="checkbox" data-gif="loop" :checked="repeat" @change="repeat = $event.target.checked" />{{ t('export.gif_loop') }}</label>
+    <label class="paint-option"><input type="checkbox" data-gif="transparent" :checked="transparent" @change="transparent = $event.target.checked" />{{ t('export.gif_transparent') }}</label>
+    <label :if="!transparent" class="paint-option">{{ t('export.gif_background') }}<input type="color" data-gif="background" :value="background" @input="background = $event.target.value" /></label>
   </section>
 
   <p class="export-summary">{{ getSummary() }}</p>

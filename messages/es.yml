@@ -281,6 +281,11 @@ export:
   scope_project_hint: Capas, clips y datos editables
   format_title: Formato
   svg_hint: Vector pixel-perfect
+  gif_hint: Para compartir
+  gif_size: Tamaño
+  gif_loop: Repetir siempre
+  gif_transparent: Fondo transparente
+  gif_background: Color de fondo
   png_hint: Hojas para juegos (.zip)
   ico_hint: Icono de Windows
   ani_hint: Cursor animado de Windows
@@ -293,6 +298,7 @@ export:
   summary_animation_svg: Exporta la animación activa como SVG autónomo con loop continuo.
   summary_animation_lottie: Exporta la animación activa como shapes compatibles con LottieFiles.
   summary_animation_ani: Exporta la animación activa como cursor ANI de Windows con timing por frame.
+  summary_animation_gif: Exporta la animación activa como GIF, ampliada sin perder nitidez y con sus colores exactos.
   summary_animation_png: Exporta la animación activa como hoja PNG recortada, con su tamaño de cuadro y su ancla en un JSON.
   summary_project_png: Exporta una hoja PNG por animación, cada una recortada a su tamaño, y un JSON con tamaños y anclas.
   summary_project_spritemotion: Exporta el proyecto editable completo en el formato JSON de Spritemotion.

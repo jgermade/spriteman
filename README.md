@@ -79,3 +79,9 @@ Changing the canvas size moves the artwork with the anchor, and asks before crop
 The welcome screen plays these sheets: `src/assets/logo/` is the unzipped *PNG + JSON* export
 of `examples/logo.spritemotion.json`. To change the animated logo, edit that project and
 export it again.
+
+## Sharing an animation
+
+*Export > Active animation > GIF* enlarges it in whole steps, so pixels stay sharp, with a
+transparent or solid background. Use a solid one if the artwork has light effects: they
+disappear on white pages.

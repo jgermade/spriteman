@@ -3,7 +3,7 @@ import { parseHexColor } from './canvas.helper';
 import { pixelBounds } from './bounds.helper';
 
 export type ExportScope = 'frame' | 'animation' | 'project';
-export type ExportFormat = 'svg' | 'png' | 'spritemotion' | 'lottie' | 'ico' | 'ani';
+export type ExportFormat = 'svg' | 'gif' | 'png' | 'spritemotion' | 'lottie' | 'ico' | 'ani';
 
 interface ExportLayer {
   id: string;
