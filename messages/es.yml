@@ -166,11 +166,16 @@ rig:
   drawing_next: Dibujo siguiente
   drawing_add: Nuevo dibujo
   drawing_add_title: Duplica el dibujo del sprite y lo usa desde este fotograma
+  inbetween: Generar intermedios
+  inbetween_title: Crea las formas entre este dibujo y el siguiente
+  inbetween_none: Necesita un fotograma entre dos dibujos distintos del sprite
   sway: Inercia
   sway_title: "El sprite se arrastra tras el movimiento: pelo, capas, bufandas"
   bend: Invertir codo o rodilla
   bend_title: Cambia el lado hacia el que se dobla la extremidad al usar Alcanzar
   keys: Claves de pose
+  key: Fijar sprite
+  key_title: Pone una clave en el sprite activo en este fotograma
   key_all: Fijar pose
   key_all_title: Pone una clave en todos los sprites en este fotograma
   key_delete: Quitar clave

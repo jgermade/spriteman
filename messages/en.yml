@@ -166,11 +166,16 @@ rig:
   drawing_next: Next drawing
   drawing_add: New drawing
   drawing_add_title: Duplicate the drawing of this sprite and use it from this frame on
+  inbetween: Fill in-betweens
+  inbetween_title: Create the shapes between this drawing and the next one
+  inbetween_none: Needs a frame between two different drawings of this sprite
   sway: Follow-through
   sway_title: "The sprite trails behind the motion: hair, capes, scarves"
   bend: Flip elbow or knee
   bend_title: Change the side the limb bends towards when using Reach
   keys: Pose keys
+  key: Key sprite
+  key_title: Add a key to the active sprite on this frame
   key_all: Key pose
   key_all_title: Add a key to every sprite on this frame
   key_delete: Remove key

@@ -13,6 +13,7 @@
   onCopyPose,
   onPastePose,
   onAddDrawing,
+  onInbetween,
   onSetFrames,
   onSetLoop,
   onSetSymmetric,
@@ -100,6 +101,8 @@
       <button type="button" class="rig-button" data-rig="drawing-next" :aria-label="t('rig.drawing_next')" :title="t('rig.drawing_next')" :disabled="(view?.drawings || 1) < 2" @click="stepDrawing(1)">›</button>
       <button type="button" class="rig-button" data-rig="drawing-add" :title="t('rig.drawing_add_title')" @click="onAddDrawing?.()">{{ t('rig.drawing_add') }}</button>
     </div>
+    <button type="button" class="rig-button" data-rig="inbetween" :title="view?.canInbetween ? t('rig.inbetween_title') : t('rig.inbetween_none')"
+      :disabled="!view?.canInbetween" @click="onInbetween?.()">{{ t('rig.inbetween') }}</button>
 
     <label class="rig-field" :title="t('rig.sway_title')">{{ t('rig.sway') }}
       <input type="range" min="0" max="100" step="5" data-rig="sway" :value="String(Math.round((view?.sway || 0) * 100))"
@@ -109,6 +112,7 @@
   </div>
 
   <div class="rig-row rig-keys" role="group" :aria-label="t('rig.keys')">
+    <button type="button" class="rig-button" data-rig="key" :title="t('rig.key_title')" :disabled="!rigged || view?.hasKey" @click="onSetPose?.({})">{{ t('rig.key') }}</button>
     <button type="button" class="rig-button" data-rig="key-all" :title="t('rig.key_all_title')" @click="onKeyAll?.()">{{ t('rig.key_all') }}</button>
     <button type="button" class="rig-button" data-rig="key-delete" :title="t('rig.key_delete_title')" :disabled="!view?.hasKey" @click="onDeleteKey?.()">{{ t('rig.key_delete') }}</button>
     <button type="button" class="rig-button" data-rig="copy" :title="t('rig.copy_title')" @click="onCopyPose?.()">{{ t('rig.copy') }}</button>

@@ -183,6 +183,34 @@ describe('rig editing', () => {
     expect(armAt(3)['16,12']).toBe('#ffffff');
   });
 
+  it('fills the frames between two drawings with changing shapes', () => {
+    projectService.setTotalFrames(5);
+    projectService.addDrawing(arm, 4);
+    projectService.setPixels(4, points(block(15, 19, 17, 26)), '#ff0000', arm);
+    projectService.setPose(arm, 4, { x: 4, easing: 'linear' });
+    projectService.setPose(arm, 0, { easing: 'linear' });
+    projectService.selectLayer(arm);
+    expect(projectService.getRigView(4).canInbetween).toBe(false);
+    expect(projectService.getRigView(2).canInbetween).toBe(true);
+    const ends = [armAt(0), armAt(4)];
+    expect(projectService.inbetweenDrawings(arm, 2)).toBe(true);
+    const sizes = [0, 1, 2, 3, 4].map((f) => Object.keys(armAt(f)).length);
+    expect(sizes).toEqual([27, 33, 39, 45, 51]);
+    expect(Object.keys(armAt(2)).every((key) => Number(key.split(',')[0]) >= 17)).toBe(true);
+    expect([armAt(0), armAt(4)]).toEqual(ends);
+    expect(projectService.inbetweenDrawings(arm, 2)).toBe(false);
+    projectService.undo();
+    expect(armAt(2)).toEqual(block(17, 10, 19, 18));
+  });
+
+  it('uses a part drawn on one frame along the whole clip', () => {
+    projectService.setTotalFrames(3);
+    const layer = projectService.addLayer('late');
+    projectService.setPixels(1, [{ x: 1, y: 1 }], '#111111', layer);
+    projectService.placeJoint(layer, 1, { x: 1, y: 1 });
+    for (const frame of [0, 1, 2]) expect(projectService.getLayerFramePixels(layer, frame)).toEqual({ '1,1': '#111111' });
+  });
+
   it('keeps frame-by-frame artwork when a layer becomes a part', () => {
     const layer = projectService.addLayer('drawn');
     projectService.setTotalFrames(3);

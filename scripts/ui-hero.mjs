@@ -58,7 +58,6 @@ const phase = async (name, work) => {
   }
   console.log(`${String(ui.counts[name] || 0).padStart(4)} actions  ${name} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
 };
-const round = (value) => Math.round(value * 10) / 10;
 
 /** Types only the values that differ from what the panel shows. */
 const pose = async (name, values) => {
@@ -67,22 +66,6 @@ const pose = async (name, values) => {
     const input = ui.page.locator(`[data-rig="${field}"]`);
     if (Math.abs(Number(await input.inputValue()) - value) > 0.04) await ui.field(field, value);
   }
-};
-
-const box = (rows, [left, top]) => {
-  const cells = rows.flatMap((row, y) => [...row].flatMap((c, x) => (c === '.' ? [] : [[x + left, y + top]])));
-  const [xs, ys] = [cells.map((c) => c[0]), cells.map((c) => c[1])];
-  return [Math.min(...xs), Math.min(...ys), Math.max(...xs) + 1, Math.max(...ys) + 1];
-};
-/** The pose that makes drawing `from` fill the space `t` of the way to drawing `to`. */
-const stretch = (name, from, to, t) => {
-  const { at: place, drawings } = SPRITES[name];
-  const [a, b] = [box(drawings[from], place), box(drawings[to], place)];
-  const goal = a.map((value, i) => value + (b[i] - value) * t);
-  const joint = PARTS.find((part) => part[0] === name)[1].map((value) => value + 0.5);
-  const scale = [0, 1].map((i) => (goal[i + 2] - goal[i]) / (a[i + 2] - a[i]));
-  const shift = [0, 1].map((i) => goal[i] - joint[i] - scale[i] * (a[i] - joint[i]));
-  return { scale_x: round(scale[0] * 100), scale_y: round(scale[1] * 100), x: round(shift[0]), y: round(shift[1]) };
 };
 
 await phase('project', async () => {
@@ -135,16 +118,11 @@ await phase('original poses', async () => {
 
 await phase('in-betweens of changing drawings', async () => {
   for (const [name, order] of Object.entries(DRAWN)) {
+    await ui.selectLayer(name);
     for (let key = 1; key < order.length; key++) {
-      const [from, to] = [order[key - 1], order[key]];
-      if (from === to) continue;
-      // The old drawing reaches out for the new one, which takes over half way.
+      if (order[key] === order[key - 1]) continue;
       await ui.goTo((key - 1) * STEP + 1);
-      await pose(name, stretch(name, from, to, 1 / STEP));
-      await ui.goTo((key - 1) * STEP + STEP / 2);
-      await ui.selectLayer(name);
-      await ui.button(to > from ? 'drawing-next' : 'drawing-prev');
-      await pose(name, stretch(name, to, from, 0.5));
+      await ui.button('inbetween');
     }
   }
 });

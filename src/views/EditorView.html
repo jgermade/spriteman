@@ -1144,6 +1144,11 @@
       if (selectedId) projectService.addDrawing(selectedId, selectedFrameIndex);
       afterRigChange();
     },
+    onInbetween: () => {
+      const selectedId = projectService.getState().selectedLayerId;
+      if (selectedId) projectService.inbetweenDrawings(selectedId, selectedFrameIndex);
+      afterRigChange();
+    },
     onSetFrames: (count: number) => {
       projectService.setTotalFrames(count);
       animationService.reloadProject(projectService.getEngineJson());

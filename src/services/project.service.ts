@@ -1,11 +1,13 @@
 import { $reactive, $toRaw, ReactiveDeepData } from 'jq79';
 import { decodeCel, encodeCel, EncodedCel } from '../helpers/cel.helper';
 import { parseHexColor } from '../helpers/canvas.helper';
+import { createMorph } from '../helpers/morph.helper';
 import {
   aimDelta,
   applyMatrix,
   bakeDrawing,
   computeSway,
+  ease,
   invert,
   LayerRig,
   oppositeName,
@@ -170,6 +172,8 @@ export interface RigView {
   hasKey: boolean;
   easing: PoseEasing;
   drawings: number;
+  /** There are frames to fill between the drawing shown and the next one. */
+  canInbetween: boolean;
   sway: number;
   bend: 1 | -1;
   /** Name of the part on the other side, when there is one. */
@@ -2076,10 +2080,14 @@ class ProjectService {
 
   /**
    * Turns a layer into a rig part. Existing frames are kept: every distinct cel becomes
-   * a drawing, keyed on the frames that used it.
+   * a drawing, keyed on the frames that used it. A layer drawn on a single frame is a
+   * part waiting to be animated, not a flash: its drawing is used on every frame.
    */
   private rigLayer(layer: LayerData, joint: Point): void {
     this.syncActiveAnimation();
+    const painted = this.state.animations.flatMap((clip) =>
+      Object.values(clip.cels[layer.id] || {}).filter((cel) => cel && Object.keys(cel).length));
+    const single = painted.length === 1 ? painted[0] : null;
     const drawings: PixelMap[] = [];
     const known = new Map<string, number>();
     const drawingFor = (cel: PixelMap | undefined): number => {
@@ -2102,7 +2110,7 @@ class ProjectService {
       if (!cels) continue;
       const keys: PoseKey[] = [];
       for (let frame = 0; frame < clip.total_frames; frame++) {
-        const drawing = drawingFor(cels[frame]);
+        const drawing = drawingFor(single ?? cels[frame]);
         if (keys.at(-1)?.drawing !== drawing) keys.push({ ...REST_POSE, frame, drawing, easing: 'linear' });
       }
       // One unchanged drawing at rest needs no key at all.
@@ -2307,6 +2315,56 @@ class ProjectService {
     this.finishRigChange();
   }
 
+  /**
+   * The change of drawing `frame` is on the way to: the key it comes from, the drawing it
+   * goes to and the frames in between. Null when there is nothing to fill.
+   */
+  private findDrawingGap(layer: LayerData, frame: number): { from: PoseKey; to: number; frames: number[]; span: number } | null {
+    const keys = layer.poses || [];
+    if (!layer.rig || keys.length < 2) return null;
+    const total = Math.max(1, this.state.meta.total_frames || 1);
+    const loop = this.isLooping();
+    const from = keys.filter((key) => key.frame <= frame).at(-1) ?? (loop ? keys.at(-1) : undefined);
+    if (!from) return null;
+    const start = keys.indexOf(from);
+    for (let i = 1; i < keys.length; i++) {
+      if (start + i >= keys.length && !loop) return null;
+      const next = keys[(start + i) % keys.length];
+      if (next.drawing === from.drawing) continue;
+      const span = (next.frame - from.frame + total) % total;
+      if (span < 2) return null;
+      const [a, b] = [layer.rig.drawings[from.drawing], layer.rig.drawings[next.drawing]];
+      if (!a || !b || !Object.keys(a).length || !Object.keys(b).length) return null;
+      return { from, to: next.drawing, span, frames: Array.from({ length: span - 1 }, (_, n) => (from.frame + n + 1) % total) };
+    }
+    return null;
+  }
+
+  /**
+   * Fills the way from the drawing shown on `frame` to the next one with new drawings, one
+   * per frame, whose shape changes gradually. The movement of the part is left as it was.
+   */
+  public inbetweenDrawings(layerId: string, frame: number): boolean {
+    const layer = this.state.layers.find((l) => l.id === layerId);
+    const gap = layer && this.findDrawingGap(layer, frame);
+    if (!layer?.rig || !gap) return false;
+    const { drawings } = layer.rig;
+    const morph = createMorph($toRaw(drawings[gap.from.drawing]) as PixelMap, $toRaw(drawings[gap.to]) as PixelMap);
+    if (!morph) return false;
+
+    this.pushUndoSnapshot();
+    const easing = gap.from.easing === 'step' ? 'linear' : gap.from.easing;
+    // Every pose is read before any key is written, as each key changes the ones around it.
+    const added = gap.frames.map((at, i): PoseKey => ({
+      ...this.poseAt(layer, at), frame: at, easing: 'linear', drawing: drawings.length + i,
+    }));
+    layer.rig = { ...layer.rig, drawings: [...drawings, ...added.map((_, i) => morph(ease(easing, (i + 1) / gap.span)))] };
+    const filled = new Set(gap.frames);
+    layer.poses = [...layer.poses!.filter((key) => !filled.has(key.frame)), ...added].sort((a, b) => a.frame - b.frame);
+    this.finishRigChange();
+    return true;
+  }
+
   public setClipLoop(loop: boolean): void {
     const clip = this.state.animations.find((c) => c.id === this.state.activeAnimationId);
     if (!clip || (clip.loop === true) === loop) return;
@@ -2499,6 +2557,7 @@ class ProjectService {
       hasKey: !!key,
       easing: (key ?? held)?.easing ?? 'easeInOut',
       drawings: layer?.rig?.drawings.length ?? 0,
+      canInbetween: !!layer && !!this.findDrawingGap(layer, frame),
       sway: layer?.rig?.sway ?? 0,
       bend: layer?.rig?.bend ?? 1,
       opposite: (layer && this.oppositePart(layer)?.name) ?? null,

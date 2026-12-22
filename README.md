@@ -65,6 +65,8 @@ References, all CC0:
 `scripts/ui-hero.mjs` generates in-betweens: it traces the 6 frames of a CC0 attack by
 [ansimuz](https://opengameart.org/content/gothicvania-patreons-collection) as separate sprites
 and lets the editor fill the movement up to 21 frames (`examples/hero.spritemotion.json`).
+Rigid sprites are interpolated by their poses; for the ones that change shape, such as the cape,
+**Fill in-betweens** creates the drawings between one shape and the next.
 
 ![The logo animated in the editor](examples/logo.gif)
 
