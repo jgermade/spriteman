@@ -67,6 +67,12 @@ sprite sheet whose grid is detected, or loose pieces, one layer each, ready to b
 Enlarged pixel art gets its original size back, large pictures are reduced, and the canvas grows
 up to 256 × 256 when needed.
 
+![Imported demon and its in-betweens](examples/demon.gif)
+
+An imported sheet gets in-betweens in four steps: import it, place its joint, **Spread frames**
+to make room, and **Fill the whole clip**. `scripts/ui-demon.mjs` does it with a demon by
+[ansimuz](https://opengameart.org/content/gothicvania-patreons-collection) (CC0).
+
 ![Original attack and the in-betweened one](examples/hero.gif)
 
 `scripts/ui-hero.mjs` generates in-betweens: it traces the 6 frames of a CC0 attack by
