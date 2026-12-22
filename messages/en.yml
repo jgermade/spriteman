@@ -261,6 +261,7 @@ sizes:
   48x48: "48 × 48 (Medium)"
   64x64: "64 × 64 (Standard)"
   128x128: "128 × 128 (Detailed)"
+  256x256: "256 × 256 (Large)"
 
 fps:
   6: 6 FPS (Retro slow)
@@ -273,6 +274,35 @@ fps:
 storage:
   error_title: Save failed
   quota_exceeded: "Not enough storage left to save \"{name}\". Export the project to a file and free up space."
+
+import:
+  open: Import PNG
+  open_title: Import a picture, a sprite sheet or loose pieces as layers. You can also drop the files here
+  title: Import PNG
+  subtitle: Choose how the picture becomes layers.
+  mode_title: What it contains
+  mode_image: One picture
+  mode_image_hint: One layer per file
+  mode_sheet: Sprite sheet
+  mode_sheet_hint: One layer, one frame per cell
+  mode_pieces: Loose pieces
+  mode_pieces_hint: One layer per separate piece
+  columns: Columns
+  rows: Rows
+  size: Size
+  colors: Colors
+  colors_all: "All ({count})"
+  colors_limit: "Up to {count}"
+  background: Remove the background color
+  empty: There is nothing to import with these options.
+  summary_image: "Adds {layers} layer(s)."
+  summary_sheet: "Adds {layers} layer(s) with {frames} frames."
+  summary_pieces: "Adds {layers} layer(s), one per piece."
+  summary_canvas: "The canvas grows to {size}."
+  summary_cropped: The picture does not fit and its edges will be cut. Choose a smaller size.
+  confirm: Import
+  error_title: The picture could not be imported
+  error_message: Use PNG, WebP or GIF files of up to 16384 pixels per side.
 
 export:
   title: Export

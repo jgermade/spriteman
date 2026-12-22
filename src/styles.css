@@ -14,6 +14,7 @@
 @import "./components/Modal.css";
 @import "./components/TextModal.css";
 @import "./components/ExportModal.css";
+@import "./components/ImportModal.css";
 
 :root {
   --bg: #070a10;

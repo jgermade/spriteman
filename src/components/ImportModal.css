@@ -1,0 +1,30 @@
+.import-preview {
+  width: 100%;
+  height: 220px;
+  margin-bottom: 1rem;
+  display: block;
+  object-fit: contain;
+  image-rendering: pixelated;
+  background: #1b2434;
+  border: 1px solid #26364c;
+  border-radius: 6px;
+}
+
+.import-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  align-items: end;
+  gap: 0.6rem;
+}
+
+.import-options .paint-option {
+  grid-column: 1 / -1;
+}
+
+.import-warning {
+  border-left-color: #f59e0b;
+}
+
+.layer-import {
+  margin-top: 0.35rem;
+}

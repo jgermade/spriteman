@@ -16,6 +16,7 @@ export const STANDARD_PIXEL_SIZES: CanvasSizePreset[] = [
   { labelKey: 'sizes.48x48', width: 48, height: 48 },
   { labelKey: 'sizes.64x64', width: 64, height: 64 },
   { labelKey: 'sizes.128x128', width: 128, height: 128 },
+  { labelKey: 'sizes.256x256', width: 256, height: 256 },
 ];
 
 /**

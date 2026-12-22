@@ -1,6 +1,7 @@
 import { $reactive, $toRaw, ReactiveDeepData } from 'jq79';
 import { decodeCel, encodeCel, EncodedCel } from '../helpers/cel.helper';
 import { parseHexColor } from '../helpers/canvas.helper';
+import type { ImportPlan } from '../helpers/image.helper';
 import { createMorph } from '../helpers/morph.helper';
 import {
   aimDelta,
@@ -251,6 +252,8 @@ class ProjectService {
   }
   private listeners: Set<ProjectListener> = new Set();
   private undoStack: HistoryEntry[] = [];
+  /** Set while several operations are carried out as one. */
+  private muted = false;
   private redoStack: HistoryEntry[] = [];
   private readonly maxHistoryLength = 50;
   /** Serialization is lazy: mutations only mark the cached JSON stale. */
@@ -1260,6 +1263,47 @@ class ProjectService {
     this.updateJson();
     this.notify();
     return id;
+  }
+
+  /**
+   * Adds imported pictures as layers, in one undo step. Animated ones start on `frame` and
+   * lengthen the clip if needed; still ones are shown on every frame.
+   */
+  public importLayers(plan: ImportPlan, frame: number): void {
+    if (!plan.layers.length) return;
+    const before = this.getRawJson();
+    const history = [...this.undoStack];
+    this.muted = true;
+    try {
+      const { canvas_width: width, canvas_height: height } = this.state.meta;
+      if (plan.width !== width || plan.height !== height) this.setCanvasSize(plan.width, plan.height);
+      if (plan.frames > 1) this.setTotalFrames(Math.max(this.state.meta.total_frames, frame + plan.frames));
+
+      // The empty layer a new project comes with takes the first picture.
+      const [only] = this.state.layers;
+      const blank = this.state.layers.length === 1 && !only.rig && this.state.animations.every((clip) =>
+        [clip.cels[only.id], clip.id === this.state.activeAnimationId ? only.frame_pixels : null].every((cels) =>
+          Object.values(cels || {}).every((cel) => !cel || !Object.keys(cel).length)));
+      const total = this.state.meta.total_frames;
+      plan.layers.forEach(({ name, frames }, index) => {
+        const id = index === 0 && blank ? only.id : this.addLayer(name);
+        const layer = this.state.layers.find((l) => l.id === id)!;
+        layer.name = name;
+        const cels: Record<number, PixelMap> = {};
+        if (frames.length === 1) for (let at = 0; at < total; at++) cels[at] = frames[0];
+        else frames.forEach((cel, i) => { cels[frame + i] = cel; });
+        layer.frame_pixels = cels;
+      });
+      const fresh = plan.colors.filter((color) => !this.state.colors.includes(color));
+      this.state.colors = [...this.state.colors, ...fresh];
+      for (let at = 0; at < total; at++) this.recomposeFrame(at);
+      this.updateJson();
+    } finally {
+      this.muted = false;
+      this.undoStack = history;
+    }
+    this.pushUndoSnapshot(before);
+    this.notify();
   }
 
   /**
@@ -3083,6 +3127,7 @@ class ProjectService {
   }
 
   private notify(): void {
+    if (this.muted) return;
     const s = this.getState();
     this.listeners.forEach((l) => l(s));
   }

@@ -261,6 +261,7 @@ sizes:
   48x48: "48 × 48 (Medio)"
   64x64: "64 × 64 (Estándar)"
   128x128: "128 × 128 (Detallado)"
+  256x256: "256 × 256 (Grande)"
 
 fps:
   6: 6 FPS (retro lento)
@@ -273,6 +274,35 @@ fps:
 storage:
   error_title: No se pudo guardar
   quota_exceeded: "No queda espacio para guardar «{name}». Exporta el proyecto a un fichero y libera espacio."
+
+import:
+  open: Importar PNG
+  open_title: Importa una imagen, una hoja de sprites o piezas sueltas como capas. También puedes soltar aquí los archivos
+  title: Importar PNG
+  subtitle: Elige cómo se convierte la imagen en capas.
+  mode_title: Qué contiene
+  mode_image: Una imagen
+  mode_image_hint: Una capa por archivo
+  mode_sheet: Hoja de sprites
+  mode_sheet_hint: Una capa, un fotograma por celda
+  mode_pieces: Piezas sueltas
+  mode_pieces_hint: Una capa por pieza separada
+  columns: Columnas
+  rows: Filas
+  size: Tamaño
+  colors: Colores
+  colors_all: "Todos ({count})"
+  colors_limit: "Hasta {count}"
+  background: Quitar el color de fondo
+  empty: Con estas opciones no hay nada que importar.
+  summary_image: "Añade {layers} capa(s)."
+  summary_sheet: "Añade {layers} capa(s) con {frames} fotogramas."
+  summary_pieces: "Añade {layers} capa(s), una por pieza."
+  summary_canvas: "El lienzo crece a {size}."
+  summary_cropped: La imagen no cabe y se cortarán los bordes. Elige un tamaño menor.
+  confirm: Importar
+  error_title: No se ha podido importar la imagen
+  error_message: Usa archivos PNG, WebP o GIF de hasta 16384 píxeles por lado.
 
 export:
   title: Exportar

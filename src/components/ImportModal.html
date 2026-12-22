@@ -1,0 +1,193 @@
+<script :setup="{ t, open, images, canvas, onImport, onClose }" type="text/typescript">
+  const _d = (module: any) => module?.default ?? module;
+  const Modal = _d(await import('./Modal.html'));
+  const Icon = _d(await import('./Icon.html'));
+  const {
+    clearColor, countColors, detectEnlargement, findBackground, guessGrid, MAX_CANVAS, planImport, reduceRaster,
+  } = await import('../helpers/image.helper');
+
+  let mode: 'image' | 'sheet' | 'pieces' = 'image';
+  let columns = 1;
+  let rows = 1;
+  let reduce = 1;
+  let maxColors = 0;
+  let dropBackground = false;
+  let hasBackground = false;
+  let colorCount = 0;
+  let plan: any = null;
+  let sizes: Array<{ factor: number; label: string }> = [];
+
+  // Pictures are plain buffers: a function keeps them out of the reactive state.
+  const work = ((box: any) => () => box)({ source: [], images: [], plan: null, seen: null });
+
+  const cellOf = (raster: any) => (mode === 'sheet'
+    ? { width: raster.width / columns, height: raster.height / rows }
+    : { width: raster.width, height: raster.height });
+
+  /** Smallest reduction that brings a cell to the largest canvas, starting from `from`. */
+  const fitting = (from: number) => {
+    const longest = Math.max(...work().images.map(({ raster }) => { const cell = cellOf(raster); return Math.max(cell.width, cell.height); }));
+    let factor = from;
+    while (longest / factor > MAX_CANVAS && factor < 64) factor += from;
+    return factor;
+  };
+
+  const drawPreview = () => {
+    const view = $self('.import-preview') as HTMLCanvasElement | null;
+    const raster = work().images[0]?.raster;
+    if (!view || !raster) return;
+    const shown = reduceRaster(raster, Math.max(1, Math.ceil(Math.max(raster.width, raster.height) / 2048)));
+    const zoom = Math.max(1, Math.floor(1000 / Math.max(shown.width, shown.height)));
+    const plain = document.createElement('canvas');
+    plain.width = shown.width;
+    plain.height = shown.height;
+    plain.getContext('2d')!.putImageData(new ImageData(shown.data as any, shown.width, shown.height), 0, 0);
+    view.width = shown.width * zoom;
+    view.height = shown.height * zoom;
+    const context = view.getContext('2d')!;
+    context.imageSmoothingEnabled = false;
+    context.drawImage(plain, 0, 0, view.width, view.height);
+    if (mode !== 'sheet') return;
+    context.strokeStyle = '#38bdf8';
+    context.lineWidth = Math.max(1, view.width / 300);
+    context.beginPath();
+    for (let i = 1; i < columns; i++) {
+      context.moveTo((i * view.width) / columns, 0);
+      context.lineTo((i * view.width) / columns, view.height);
+    }
+    for (let i = 1; i < rows; i++) {
+      context.moveTo(0, (i * view.height) / rows);
+      context.lineTo(view.width, (i * view.height) / rows);
+    }
+    context.stroke();
+  };
+
+  const refresh = () => {
+    if (!work().images.length) return;
+    colorCount = Math.max(...work().images.map(({ raster }) => countColors(reduceRaster(raster, reduce))));
+    const next = planImport(work().images, { mode, columns, rows, reduce, maxColors: maxColors || Infinity }, canvas);
+    work().plan = next;
+    plan = { layers: next.layers.length, frames: next.frames, width: next.width, height: next.height, cropped: next.cropped };
+    drawPreview();
+  };
+
+  const applyBackground = () => {
+    work().images = work().source.map(({ name, raster }) => {
+      const color = dropBackground ? findBackground(raster) : null;
+      return { name, raster: color === null ? raster : clearColor(raster, color) };
+    });
+  };
+
+  const listSizes = (natural: number) => {
+    const fit = fitting(natural);
+    sizes = [...new Set([1, 2, 3, 4, 6, 8, 12, 16, natural, fit])].sort((a, b) => a - b).map((factor) => ({ factor, label: sizeLabel(factor) }));
+    return fit;
+  };
+
+  const start = () => {
+    work().source = images();
+    hasBackground = work().source.some(({ raster }: any) => findBackground(raster) !== null);
+    dropBackground = hasBackground;
+    applyBackground();
+    const { raster } = work().images[0];
+    const grid = guessGrid(raster);
+    columns = grid.columns;
+    rows = grid.rows;
+    mode = columns * rows > 1 ? 'sheet' : 'image';
+    reduce = listSizes(detectEnlargement(raster));
+    colorCount = Math.max(...work().images.map((image) => countColors(reduceRaster(image.raster, reduce))));
+    maxColors = colorCount > 64 ? 32 : 0;
+    refresh();
+  };
+
+  const choose = (next: 'image' | 'sheet' | 'pieces') => {
+    mode = next;
+    reduce = listSizes(detectEnlargement(work().images[0].raster));
+    refresh();
+  };
+
+  const setCount = (axis: 'columns' | 'rows', event: Event) => {
+    const value = Math.max(1, Math.min(240, parseInt((event.target as HTMLInputElement).value, 10) || 1));
+    if (axis === 'columns') columns = value; else rows = value;
+    reduce = listSizes(detectEnlargement(work().images[0].raster));
+    refresh();
+  };
+
+  const sizeLabel = (factor: number) => {
+    const cell = cellOf(work().images[0].raster);
+    return `${factor === 1 ? '1:1' : `1/${factor}`} · ${Math.round(cell.width / factor)} × ${Math.round(cell.height / factor)}`;
+  };
+
+  $: grows = !!plan && (plan.width !== canvas.width || plan.height !== canvas.height);
+
+  await $mounted();
+  $effect(() => {
+    if (open && images && images !== work().seen) {
+      work().seen = images;
+      start();
+    }
+  });
+</script>
+
+<Modal :open="open" :ariaLabel="t('import.title')" :closeLabel="t('modal.close_title')" :onClose="onClose">
+  <template :slot.header>
+    <div>
+      <h2 class="app-dialog-title">{{ t('import.title') }}</h2>
+      <p class="export-subtitle">{{ t('import.subtitle') }}</p>
+    </div>
+  </template>
+
+  <canvas class="import-preview" aria-hidden="true"></canvas>
+
+  <section class="export-section">
+    <h3>{{ t('import.mode_title') }}</h3>
+    <div class="export-option-grid export-scope-grid">
+      <button type="button" class="export-option" data-import="image" :class="{ active: mode === 'image' }" :aria-pressed="mode === 'image'" @click="choose('image')">
+        <Icon name="image" :size="18" /><strong>{{ t('import.mode_image') }}</strong><span>{{ t('import.mode_image_hint') }}</span>
+      </button>
+      <button type="button" class="export-option" data-import="sheet" :class="{ active: mode === 'sheet' }" :aria-pressed="mode === 'sheet'" @click="choose('sheet')">
+        <Icon name="film" :size="18" /><strong>{{ t('import.mode_sheet') }}</strong><span>{{ t('import.mode_sheet_hint') }}</span>
+      </button>
+      <button type="button" class="export-option" data-import="pieces" :class="{ active: mode === 'pieces' }" :aria-pressed="mode === 'pieces'" @click="choose('pieces')">
+        <Icon name="bone" :size="18" /><strong>{{ t('import.mode_pieces') }}</strong><span>{{ t('import.mode_pieces_hint') }}</span>
+      </button>
+    </div>
+  </section>
+
+  <section class="export-section import-options">
+    <label :if="mode === 'sheet'" class="rig-field">{{ t('import.columns') }}
+      <input type="number" min="1" max="240" data-import="columns" :value="String(columns)" @change="setCount('columns', $event)" />
+    </label>
+    <label :if="mode === 'sheet'" class="rig-field">{{ t('import.rows') }}
+      <input type="number" min="1" max="240" data-import="rows" :value="String(rows)" @change="setCount('rows', $event)" />
+    </label>
+    <label class="rig-field">{{ t('import.size') }}
+      <select data-import="size" @change="reduce = Number($event.target.value); refresh()">
+        <option :each="size in sizes" :key="size.label" :value="String(size.factor)" :selected="size.factor === reduce">{{ size.label }}</option>
+      </select>
+    </label>
+    <label class="rig-field">{{ t('import.colors') }}
+      <select data-import="colors" @change="maxColors = Number($event.target.value); refresh()">
+        <option value="0" :selected="maxColors === 0">{{ t('import.colors_all', { count: colorCount }) }}</option>
+        <option :each="count in [8, 16, 32, 64, 128]" :key="count" :value="String(count)" :selected="count === maxColors">{{ t('import.colors_limit', { count }) }}</option>
+      </select>
+    </label>
+    <label :if="hasBackground" class="paint-option"><input type="checkbox" data-import="background" :checked="dropBackground"
+        @change="dropBackground = $event.target.checked; applyBackground(); refresh()" />{{ t('import.background') }}</label>
+  </section>
+
+  <p :if="!!plan" class="export-summary" :class="{ 'import-warning': plan.cropped || !plan.layers }" data-import="summary">
+    {{ !plan.layers ? t('import.empty') : [
+      t(`import.summary_${mode}`, { layers: plan.layers, frames: plan.frames }),
+      grows ? t('import.summary_canvas', { size: `${plan.width} × ${plan.height}` }) : '',
+      plan.cropped ? t('import.summary_cropped') : '',
+    ].filter(Boolean).join(' ') }}
+  </p>
+
+  <template :slot.footer>
+    <button class="btn-secondary" type="button" @click="onClose?.()">{{ t('modal.cancel') }}</button>
+    <button id="btn-confirm-import" class="btn-primary" type="button" :disabled="!plan?.layers" @click="onImport?.(work().plan)">
+      <Icon name="upload" :size="15" />{{ t('import.confirm') }}
+    </button>
+  </template>
+</Modal>

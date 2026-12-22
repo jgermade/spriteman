@@ -60,6 +60,13 @@ References, all CC0:
 
 ### The animated logo
 
+### Importing pictures
+
+**Import PNG** (or dropping files on the editor) turns pictures into layers: a single picture, a
+sprite sheet whose grid is detected, or loose pieces, one layer each, ready to be given joints.
+Enlarged pixel art gets its original size back, large pictures are reduced, and the canvas grows
+up to 256 × 256 when needed.
+
 ![Original attack and the in-betweened one](examples/hero.gif)
 
 `scripts/ui-hero.mjs` generates in-betweens: it traces the 6 frames of a CC0 attack by

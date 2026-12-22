@@ -24,11 +24,13 @@
   const ProjectModalComponent = _d(await import('../components/ProjectModal.html'));
   const TextModalComponent = _d(await import('../components/TextModal.html'));
   const ExportModalComponent = _d(await import('../components/ExportModal.html'));
+  const ImportModalComponent = _d(await import('../components/ImportModal.html'));
   const Icon = _d(await import('../components/Icon.html'));
   const ProjectTabsComponent = _d(await import('../components/ProjectTabs.html'));
   const WelcomeScreenComponent = _d(await import('../components/WelcomeScreen.html'));
 
   const { STANDARD_PIXEL_SIZES, PIXEL_ART_PALETTE } = await import('../helpers/palette.helper');
+  const { MAX_IMAGE_SIDE } = await import('../helpers/image.helper');
   const { buildGif } = await import('../helpers/gif.helper');
   const { buildZip } = await import('../helpers/zip.helper');
   const { getDiscreteFrameIndex, getOnionFrameIndex } = await import('../helpers/animation.helper');
@@ -69,6 +71,7 @@
   let projectModal: any;
   let textModal: any;
   let exportModal: any;
+  let importModal: any;
   let projectTabs: any;
   let welcomeScreen: any;
 
@@ -343,6 +346,53 @@
     exportModal.data.canvasWidth = canvasWidth;
     exportModal.data.canvasHeight = canvasHeight;
     exportModal.data.open = true;
+  };
+
+  const readRaster = async (file: File) => {
+    const bitmap = await createImageBitmap(file, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    const { width, height } = bitmap;
+    if (Math.max(width, height) > MAX_IMAGE_SIDE) throw new Error(`${file.name}: ${width} x ${height}`);
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d', { willReadFrequently: true })!;
+    context.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    return { name: file.name.replace(/\.[^.]+$/, ''), raster: { width, height, data: context.getImageData(0, 0, width, height).data } };
+  };
+
+  /** Reads the pictures and asks how to turn them into layers. */
+  const openImport = async (files: File[]): Promise<void> => {
+    if (!files.length || !importModal?.data) return;
+    try {
+      const images = await Promise.all(files.map(readRaster));
+      importModal.data.canvas = { width: canvasWidth, height: canvasHeight };
+      // Behind a function: reactive state would wrap every pixel buffer.
+      importModal.data.images = () => images;
+      importModal.data.open = true;
+    } catch (error) {
+      console.warn('[import] Unreadable picture', error);
+      openTextModal({ title: t('import.error_title'), message: t('import.error_message') });
+    }
+  };
+
+  const pickImages = (event: Event): void => {
+    const input = event.target as HTMLInputElement;
+    const files = [...(input.files || [])];
+    input.value = ''; // the same file can be picked again
+    openImport(files);
+  };
+
+  const confirmImport = (plan: any): void => {
+    importModal.data.open = false;
+    const grows = plan.width !== canvasWidth || plan.height !== canvasHeight;
+    projectService.importLayers(plan, selectedFrameIndex);
+    animationService.reloadProject(projectService.getEngineJson());
+    if (grows) {
+      const stage = root.querySelector('.stage-canvas-full')?.getBoundingClientRect();
+      if (stage) canvasService.resetView(stage.width, stage.height);
+    }
+    saveCurrentProject();
   };
 
   const exportSelection = async (scope: string, format: string, gif: any): Promise<void> => {
@@ -1056,6 +1106,7 @@
       allLayersSelected = !allLayersSelected;
       updateLayerToolMode();
     },
+    onImport: () => root.querySelector('#input-import-png')?.click(),
     onAddLayer: () => {
       projectService.addLayer();
       animationService.reloadProject(projectService.getEngineJson());
@@ -1490,6 +1541,29 @@
     },
   });
 
+  importModal = ImportModalComponent.mount(root.querySelector('.import-modal-wrapper'), {
+    t,
+    open: false,
+    images: null,
+    canvas: { width: 64, height: 64 },
+    onImport: confirmImport,
+    onClose: () => {
+      if (importModal?.data) importModal.data.open = false;
+    },
+  });
+
+  // Pictures dropped anywhere on the editor are imported. Layers and frames have their own
+  // drag and drop, which never carries files.
+  const carriesFiles = (event: DragEvent) => !!event.dataTransfer?.types.includes('Files');
+  root.addEventListener('dragover', (event: DragEvent) => {
+    if (carriesFiles(event)) event.preventDefault();
+  });
+  root.addEventListener('drop', (event: DragEvent) => {
+    if (!carriesFiles(event)) return;
+    event.preventDefault();
+    if (hasActiveProject) openImport([...event.dataTransfer!.files]);
+  });
+
   // A pending debounced write must not be lost when the tab closes or is hidden.
   window.addEventListener('beforeunload', () => { flushSave(); });
   document.addEventListener('visibilitychange', () => {
@@ -1625,4 +1699,6 @@
   <div class="modal-wrapper"></div>
   <div class="text-modal-wrapper"></div>
   <div class="export-modal-wrapper"></div>
+  <div class="import-modal-wrapper"></div>
+  <input id="input-import-png" type="file" accept="image/png,image/webp,image/gif" multiple hidden @change="pickImages($event)" />
 </div>
