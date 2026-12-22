@@ -19,14 +19,15 @@
   onSetAnchor,
   onPoseStart,
   onPoseMove,
-  onPoseEnd
+  onPoseEnd,
+  onLasso
 }" type="text/typescript">
   const { getFloodFillPixels, getShapePixels, getTouchDistance, getTouchMidpoint, parsePixelKey } = await import('../helpers/canvas.helper');
   const { BrushStroke, stampPixels } = await import('../helpers/brush.helper');
 
   let curZoom = canvasService.getZoom();
   type PaintTool = 'pencil' | 'fill' | 'picker' | 'line' | 'rectangle' | 'circle' | 'triangle' | 'selection' | 'replace'
-    | 'anchor' | 'joint' | 'rotate' | 'reach' | 'move-part';
+    | 'anchor' | 'joint' | 'rotate' | 'reach' | 'move-part' | 'lasso';
   const POSE_TOOLS = ['joint', 'rotate', 'reach', 'move-part'];
   let activeTool: PaintTool = 'pencil';
 
@@ -77,6 +78,7 @@
     let referenceDragStartedExisting = false;
 
     let isPosing = false;
+    let lasso: Array<{ x: number; y: number }> | null = null;
     let isPainting = false;
     let currentPaintColor = '#000000';
     let stroke: InstanceType<typeof BrushStroke> | null = null;
@@ -136,6 +138,18 @@
       });
       const origin = canvasService.getArtboardOrigin(cssWidth, cssHeight);
       const zoom = canvasService.getZoom();
+      if (lasso && lasso.length > 1) {
+        ctx.beginPath();
+        for (const point of lasso) ctx.lineTo(origin.x + point.x * zoom, origin.y + point.y * zoom);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.15)';
+        ctx.fill();
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
       if (dragStart && dragEnd && activeTool !== 'pencil') {
         if (activeTool === 'selection') {
           const left = Math.min(dragStart.x, dragEnd.x);
@@ -182,7 +196,9 @@
 
     const updateCursor = () => {
       let next = activeTool === 'fill' ? 'cell' : activeTool === 'picker' ? 'copy' : 'crosshair';
-      if (isDraggingReference || isPosing) {
+      if (activeTool === 'lasso') {
+        next = 'crosshair';
+      } else if (isDraggingReference || isPosing) {
         next = 'grabbing';
       } else if (isMovingLayer) {
         next = 'grabbing';
@@ -254,15 +270,38 @@
 
     /** Pose tools work on whole parts and may start or end outside the artboard. */
     const startPose = (clientX: number, clientY: number): boolean => {
-      if (!POSE_TOOLS.includes(activeTool) || isAllLayersSelected?.()) return false;
+      if (isAllLayersSelected?.()) return false;
+      if (activeTool === 'lasso') {
+        lasso = [canvasService.getSpritePointAtPointer(clientX, clientY, viewRect)];
+        isPosing = true;
+        return true;
+      }
+      if (!POSE_TOOLS.includes(activeTool)) return false;
       isPosing = onPoseStart?.(activeTool, canvasService.getSpritePointAtPointer(clientX, clientY, viewRect)) === true;
       updateCursor();
       return true;
     };
 
+    const movePose = (point: { x: number; y: number }) => {
+      if (!lasso) {
+        onPoseMove?.(point);
+        return;
+      }
+      lasso.push(point);
+      requestPaint();
+    };
+
     const endPose = () => {
       if (!isPosing) return;
       isPosing = false;
+      if (lasso) {
+        const outline = lasso;
+        lasso = null;
+        updateCursor();
+        requestPaint();
+        if (outline.length > 2) onLasso?.(outline);
+        return;
+      }
       onPoseEnd?.();
       updateCursor();
     };
@@ -558,7 +597,7 @@
           lastTouchMidpoint = currentMid;
         } else if (isPosing && e.touches.length === 1) {
           e.preventDefault();
-          onPoseMove?.(canvasService.getSpritePointAtPointer(e.touches[0].clientX, e.touches[0].clientY, viewRect));
+          movePose(canvasService.getSpritePointAtPointer(e.touches[0].clientX, e.touches[0].clientY, viewRect));
         } else if ((isMovingLayer || isDraggingLoosePixel) && e.touches.length === 1) {
           e.preventDefault();
           moveArtworkTo(e.touches[0].clientX, e.touches[0].clientY);
@@ -689,7 +728,7 @@
       updateModeButtons();
 
       if (isPosing) {
-        onPoseMove?.(canvasService.getSpritePointAtPointer(e.clientX, e.clientY, viewRect));
+        movePose(canvasService.getSpritePointAtPointer(e.clientX, e.clientY, viewRect));
         return;
       }
 
@@ -854,6 +893,7 @@
       dragStart = null;
       dragEnd = null;
       selection = null;
+      lasso = null;
       activeTool = tool;
       toolHost?.querySelectorAll<HTMLButtonElement>('[data-paint-tool]').forEach((toolButton) => {
         const selected = toolButton.dataset.paintTool === tool;

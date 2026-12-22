@@ -20,6 +20,7 @@
   const BrushPanelComponent = _d(await import('../components/BrushPanel.html'));
   const { MAX_BRUSH_SIZE } = await import('../helpers/brush.helper');
   const RigPanelComponent = _d(await import('../components/RigPanel.html'));
+  const SplitPanelComponent = _d(await import('../components/SplitPanel.html'));
   const PixelPaletteComponent = _d(await import('../components/PixelPalette.html'));
   const ProjectModalComponent = _d(await import('../components/ProjectModal.html'));
   const TextModalComponent = _d(await import('../components/TextModal.html'));
@@ -72,6 +73,8 @@
   let textModal: any;
   let exportModal: any;
   let importModal: any;
+  let splitPanel: any;
+  let lastSplitStamp = '';
   let projectTabs: any;
   let welcomeScreen: any;
 
@@ -213,6 +216,7 @@
     pixelPalette.data.primaryColor = pixelPalette.data.secondaryColor;
     pixelPalette.data.secondaryColor = temp;
     canvasService.setColors(pixelPalette.data.primaryColor, pixelPalette.data.secondaryColor);
+    syncSplit();
   };
 
   const changeBrush = (change: any): void => {
@@ -606,6 +610,7 @@
       syncRig(projState, animState);
       return;
     }
+    syncSplit();
     const currentInt = getDiscreteFrameIndex(animState.currentFrame, animState.totalFrames);
     const activeLayer = (projState.layers || []).find((l: any) => l && l.id === projState.selectedLayerId);
     const layerGroups = activeLayer?.groups?.length ? activeLayer.groups : NO_GROUPS;
@@ -676,6 +681,23 @@
     }
     setField(rigPanel, 'totalFrames', projState.meta.total_frames);
     setField(rigPanel, 'canPaste', projectService.hasCopiedPose());
+  };
+
+  /** Keeps the destination list and the colour of the lasso panel up to date. */
+  const syncSplit = (): void => {
+    if (!splitPanel?.data?.active) return;
+    const state = projectService.getState();
+    const source = state.selectedLayerId;
+    const layers = state.layers.filter((layer: any) => !layer.rig && layer.id !== source).map((layer: any) => ({ id: layer.id, name: layer.name }));
+    const color = pixelPalette?.data?.primaryColor || '#000000';
+    const blocked = !!state.layers.find((layer: any) => layer.id === source)?.rig;
+    const stamp = JSON.stringify([layers, color, blocked]);
+    if (stamp === lastSplitStamp) return;
+    lastSplitStamp = stamp;
+    splitPanel.data.layers = layers;
+    splitPanel.data.color = color;
+    splitPanel.data.blocked = blocked;
+    if (!layers.some((layer: any) => layer.id === splitPanel.data.target)) splitPanel.data.target = '';
   };
 
   let lastAnchorStamp = '';
@@ -1032,6 +1054,8 @@
     onToolChange: (tool: string, isPose: boolean) => {
       isPoseTool = isPose;
       isAnchorTool = tool === 'anchor';
+      if (splitPanel?.data) splitPanel.data.active = tool === 'lasso';
+      syncSplit();
       syncRig(projectService.getState(), animationService.getState());
       syncAnchor(animationService.getState());
     },
@@ -1055,6 +1079,20 @@
       return projectService.beginPoseEdit(picked, selectedFrameIndex, tool === 'move-part' ? 'move' : tool as 'rotate' | 'reach', point);
     },
     onPoseMove: (point: { x: number; y: number }) => projectService.updatePoseEdit(point),
+    onLasso: (outline: Array<{ x: number; y: number }>) => {
+      const source = projectService.getState().selectedLayerId;
+      if (!source || !splitPanel?.data) return;
+      const { target, onlyColor, allFrames, fill } = splitPanel.data;
+      const color = pixelPalette?.data?.primaryColor;
+      const made = projectService.splitToLayer(source, outline, {
+        target: target || null, color: onlyColor ? color : null, frame: allFrames ? null : selectedFrameIndex, fill,
+      });
+      if (!made) return;
+      // A second lasso goes on filling the layer that the first one created.
+      splitPanel.data.target = made;
+      afterRigChange();
+      syncSplit();
+    },
     onPoseEnd: () => {
       if (projectService.finishPoseEdit()) afterRigChange();
     },
@@ -1451,6 +1489,19 @@
     },
   });
 
+  splitPanel = SplitPanelComponent.mount(root.querySelector('.split-wrapper'), {
+    t,
+    active: false,
+    layers: [],
+    target: '',
+    color: '#000000',
+    onlyColor: false,
+    allFrames: false,
+    fill: true,
+    blocked: false,
+    onChange: (change: any) => Object.assign(splitPanel.data, change),
+  });
+
   pixelPalette = PixelPaletteComponent.mount(root.querySelector('.palette-wrapper'), {
     t,
     primaryColor: '#000000',
@@ -1484,6 +1535,7 @@
         pixelPalette.data.secondaryColor = secondary;
       }
       canvasService.setColors(primary, secondary);
+      syncSplit();
     },
     onSwapColors: () => {
       swapPaletteColors();
@@ -1690,7 +1742,9 @@
             <button type="button" class="btn-paint-tool" data-selection-action="cut" :title="t('canvas.cut')" :aria-label="t('canvas.cut')"><Icon name="scissors" :size="16" /></button>
             <button type="button" class="btn-paint-tool" data-selection-action="paste" :title="t('canvas.paste')" :aria-label="t('canvas.paste')"><Icon name="clipboard" :size="16" /></button>
             <button type="button" class="btn-paint-tool" data-selection-action="delete" :title="t('canvas.delete_selection')" :aria-label="t('canvas.delete_selection')"><Icon name="trash-2" :size="16" /></button>
+            <button type="button" class="btn-paint-tool" data-paint-tool="lasso" aria-pressed="false" :title="t('split.title')" :aria-label="t('split.title')"><Icon name="lasso" :size="16" /></button>
           </div>
+          <div class="split-wrapper"></div>
           <div class="paint-actions" role="group" :aria-label="t('canvas.symmetry')">
             <button type="button" class="btn-paint-tool" @click="handleMirror('horizontal')" :title="t('canvas.mirror_horizontal')" :aria-label="t('canvas.mirror_horizontal')"><Icon name="flip-horizontal" :size="16" /></button>
             <button type="button" class="btn-paint-tool" @click="handleMirror('vertical')" :title="t('canvas.mirror_vertical')" :aria-label="t('canvas.mirror_vertical')"><Icon name="flip-vertical" :size="16" /></button>

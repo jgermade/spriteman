@@ -44,4 +44,18 @@ describe('morph of two drawings', () => {
   it('has nothing to do with an empty drawing', () => {
     expect(createMorph({}, disc(5, 5, 3, '#aa0000'))).toBeNull();
   });
+
+  it('never breaks a thin line that changes size', () => {
+    const chain = (height: number): PixelMap => Object.fromEntries(
+      Array.from({ length: height }, (_, y) => [`${Math.round(6 * Math.sin(y / 5)) + 10},${y}`, '#111111'])
+        .concat(Array.from({ length: 5 }, (_, x) => [`${10 + x},0`, '#111111'])),
+    );
+    for (const [from, to] of [[40, 18], [18, 40]]) {
+      const morph = createMorph(chain(from), chain(to))!;
+      for (const t of [0.2, 0.4, 0.6, 0.8]) {
+        const rows = new Set(Object.keys(morph(t)).map((key) => Number(key.split(',')[1])));
+        expect(rows.size).toBe(Math.max(...rows) - Math.min(...rows) + 1);
+      }
+    }
+  });
 });

@@ -73,6 +73,12 @@ An imported sheet gets in-betweens in four steps: import it, place its joint, **
 to make room, and **Fill the whole clip**. `scripts/ui-demon.mjs` does it with a demon by
 [ansimuz](https://opengameart.org/content/gothicvania-patreons-collection) (CC0).
 
+A flat picture blends better in parts. The **lasso** moves what you draw around to another
+layer, optionally one colour only, on every frame, and filling the gap it leaves.
+`scripts/ui-demon-layers.mjs` separates the same demon into seven layers in 186 actions:
+
+![The demon in layers and its in-betweens](examples/demon-layers.gif)
+
 ![Original attack and the in-betweened one](examples/hero.gif)
 
 `scripts/ui-hero.mjs` generates in-betweens: it traces the 6 frames of a CC0 attack by

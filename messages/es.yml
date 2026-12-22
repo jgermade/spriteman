@@ -279,6 +279,17 @@ storage:
   error_title: No se pudo guardar
   quota_exceeded: "No queda espacio para guardar «{name}». Exporta el proyecto a un fichero y libera espacio."
 
+split:
+  title: Mover a otra capa con el lazo
+  hint: Rodea lo que quieras mover a otra capa.
+  blocked: Esta capa ya tiene articulación. Separa las partes antes de poner las articulaciones.
+  target: Destino
+  new_layer: Nueva capa
+  only_color: "Solo el color izquierdo"
+  all_frames: En todos los fotogramas
+  fill: Rellenar el hueco que deja
+  fill_title: Pinta el hueco con los colores más cercanos. Solo si el destino está delante, porque si no lo taparía
+
 import:
   open: Importar PNG
   open_title: Importa una imagen, una hoja de sprites o piezas sueltas como capas. También puedes soltar aquí los archivos

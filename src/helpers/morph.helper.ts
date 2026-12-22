@@ -139,6 +139,26 @@ function thinParts(drawing: PixelMap): PixelMap {
   return Object.assign({}, ...splitPieces(rest).filter((piece) => Object.keys(piece).length >= MIN_LINE));
 }
 
+/**
+ * Places a line at another size without breaking it: every pixel keeps at least one, and
+ * the space it takes ends where its neighbour's begins. Reading the source backwards would
+ * skip whole rows of a line that shrinks.
+ */
+function placeLine(line: PixelMap, scaleX: number, scaleY: number, shiftX: number, shiftY: number): PixelMap {
+  const range = (at: number, scale: number, shift: number) => {
+    const start = Math.floor(at * scale + shift);
+    return [start, Math.max(start, Math.floor((at + 1) * scale + shift) - 1)];
+  };
+  const out: PixelMap = {};
+  for (const key in line) {
+    const [px, py] = key.split(',').map(Number);
+    const [left, right] = range(px, scaleX, shiftX);
+    const [top, bottom] = range(py, scaleY, shiftY);
+    for (let y = top; y <= bottom; y++) for (let x = left; x <= right; x++) out[`${x},${y}`] = line[key];
+  }
+  return out;
+}
+
 const cover = (a: Box, left: number, top: number, right: number, bottom: number): Box => {
   const box = { left: Math.min(a.left, Math.floor(left)), top: Math.min(a.top, Math.floor(top)) };
   return { ...box, width: Math.max(a.left + a.width, Math.ceil(right)) - box.left, height: Math.max(a.top + a.height, Math.ceil(bottom)) - box.top };
@@ -183,17 +203,16 @@ export function createMorph(from: PixelMap, to: PixelMap): ((t: number) => Pixel
     const top = Math.floor(space.top * zoomY + t * dy);
     const right = Math.ceil((space.left + space.width) * zoomX + t * dx);
     const bottom = Math.ceil((space.top + space.height) * zoomY + t * dy);
-    const out: PixelMap = {};
+    // The second drawing reaches `p` from its own place `sx * a + dx`.
+    const out = t < 0.5
+      ? placeLine(near.thin, zoomX, zoomY, t * dx, t * dy)
+      : placeLine(near.thin, zoomX / sx, zoomY / sy, t * dx - (dx * zoomX) / sx, t * dy - (dy * zoomY) / sy);
     for (let y = top; y < bottom; y++) {
       for (let x = left; x < right; x++) {
         const [ax, ay] = [(x + 0.5 - t * dx) / zoomX, (y + 0.5 - t * dy) / zoomY];
         const [bx, by] = [ax * sx + dx, ay * sy + dy];
         const [nx, ny] = t < 0.5 ? [ax, ay] : [bx, by];
-        const line = colorAt(near.thin, nx, ny);
-        if (line) {
-          out[`${x},${y}`] = line;
-          continue;
-        }
+        if (`${x},${y}` in out) continue;
         if (mix(shapes[0](ax, ay), shapes[1](bx, by)) <= 0) continue;
         const detail = colorAt(near.drawing, nx, ny);
         let color = detail;

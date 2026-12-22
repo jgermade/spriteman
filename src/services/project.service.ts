@@ -1,6 +1,7 @@
 import { $reactive, $toRaw, ReactiveDeepData } from 'jq79';
 import { decodeCel, encodeCel, EncodedCel } from '../helpers/cel.helper';
 import { parseHexColor } from '../helpers/canvas.helper';
+import { fillGaps, lassoFilter } from '../helpers/split.helper';
 import type { ImportPlan } from '../helpers/image.helper';
 import { createMorph } from '../helpers/morph.helper';
 import {
@@ -1263,6 +1264,64 @@ class ProjectService {
     this.state.layers.push(newLayer);
     this.state.selectedLayerId = id;
     this.updateJson();
+    this.notify();
+    return id;
+  }
+
+  /**
+   * Moves what an outline encloses to another layer, a new one when `target` is null, on
+   * one frame or, when `frame` is null, on all of them. Returns the destination, or null if
+   * nothing was there. Rigged layers are left alone: their frames are drawn from shared art.
+   */
+  public splitToLayer(
+    sourceId: string, outline: Point[],
+    { target, color, frame, fill }: { target: string | null; color: string | null; frame: number | null; fill: boolean }
+  ): string | null {
+    const source = this.state.layers.find((l) => l.id === sourceId);
+    const existing = target ? this.state.layers.find((l) => l.id === target) : null;
+    if (!source || source.rig || existing?.rig || target === sourceId || (target && !existing)) return null;
+
+    const inside = lassoFilter(outline);
+    // A gap painted over a destination that is behind would hide what was just moved there.
+    const inFront = !existing || (existing.z_index ?? 0) > (source.z_index ?? 0);
+    const total = Math.max(1, this.state.meta.total_frames || 1);
+    const moves = (frame === null ? Array.from({ length: total }, (_, i) => i) : [frame]).flatMap((at) => {
+      const cel = ($toRaw(source.frame_pixels?.[at]) || {}) as PixelMap;
+      const taken: PixelMap = {};
+      const rest: PixelMap = {};
+      for (const key in cel) {
+        const comma = key.indexOf(',');
+        const picked = (!color || cel[key] === color) && inside(Number(key.slice(0, comma)), Number(key.slice(comma + 1)));
+        (picked ? taken : rest)[key] = cel[key];
+      }
+      return Object.keys(taken).length ? [{ at, taken, rest: fill && inFront ? fillGaps(rest, taken) : rest }] : [];
+    });
+    if (!moves.length) return null;
+
+    const before = this.getRawJson();
+    const history = [...this.undoStack];
+    this.muted = true;
+    let id = target;
+    try {
+      if (!id) {
+        id = this.addLayer();
+        this.state.selectedLayerId = sourceId;
+      }
+      const destination = this.state.layers.find((l) => l.id === id)!;
+      const from = this.state.layers.find((l) => l.id === sourceId)!;
+      for (const { at, taken, rest } of moves) {
+        from.frame_pixels[at] = rest;
+        // Where both have a pixel, the one that was in sight stays.
+        const own = destination.frame_pixels[at] || {};
+        destination.frame_pixels[at] = inFront ? { ...taken, ...own } : { ...own, ...taken };
+        this.recomposeFrame(at);
+      }
+      this.updateJson();
+    } finally {
+      this.muted = false;
+      this.undoStack = history;
+    }
+    this.pushUndoSnapshot(before);
     this.notify();
     return id;
   }
