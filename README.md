@@ -33,3 +33,17 @@ Painting on any frame retouches the sprite everywhere it is used.
 `examples/wanderer.spritemotion.json` was made only with mouse and keyboard by
 `scripts/ui-character.mjs`, which also counts the actions. It needs Playwright and
 `npx vite --port 3111` running.
+
+### Trails, dust and other effects
+
+An effect is one more sprite, attached to nothing. Leave its first drawing empty, then add
+its drawings **from the last frame to the first**, so each *New drawing* starts blank.
+Afterwards the ‹ button replays them, for example to reuse the take-off dust on landing.
+
+![Reference and copy made in the UI](examples/knight.gif)
+
+`scripts/ui-knight.mjs` replicates a reference this way (`examples/knight.spritemotion.json`).
+References, all CC0:
+[Knight Hero Platformer Animation Pack](https://opengameart.org/content/knight-hero-platformer-animation-pack) by PixiVan,
+[Pixel art sword slash effect](https://opengameart.org/content/pixel-art-sword-slash-effect) by tbbk and
+[Dust Animation](https://opengameart.org/content/dust-animation).

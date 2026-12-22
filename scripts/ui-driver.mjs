@@ -13,6 +13,44 @@ const load = () => {
   throw new Error('This script needs Playwright: npm install --no-save playwright');
 };
 
+const AROUND = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]];
+
+/** Splits cells into connected groups. */
+const patches = (cells, diagonal) => {
+  const left = new Map(cells.map((c) => [String(c), c]));
+  const groups = [];
+  while (left.size) {
+    const [key, first] = left.entries().next().value;
+    left.delete(key);
+    const group = [first];
+    for (const [x, y] of group) {
+      for (const [i, j] of diagonal ? AROUND : AROUND.slice(0, 4)) {
+        const next = left.get(`${x + i},${y + j}`);
+        if (next && left.delete(String(next))) group.push(next);
+      }
+    }
+    groups.push(group);
+  }
+  return groups;
+};
+
+/** One continuous pointer path over every cell of a group, never leaving it. */
+const scribble = (group) => {
+  const todo = new Set(group.map(String));
+  const path = [];
+  const visit = ([x, y]) => {
+    todo.delete(`${x},${y}`);
+    path.push([x, y]);
+    for (const [i, j] of AROUND) {
+      if (!todo.has(`${x + i},${y + j}`)) continue;
+      visit([x + i, y + j]);
+      if (todo.size) path.push([x, y]);
+    }
+  };
+  visit(group[0]);
+  return path;
+};
+
 export class EditorDriver {
   counts = {};
   phase = 'setup';
@@ -121,6 +159,54 @@ export class EditorDriver {
     await this.colors(null, color);
     await this.useTool('fill');
     await this.drag([[point[0] + 0.5, point[1] + 0.5]], 'right');
+  }
+
+  /**
+   * Paints a small drawing given as rows of colour keys ('.' is empty). Large areas are
+   * outlined and flooded, small ones scribbled in one stroke, details go on top.
+   * `from` holds the rows already on the canvas, when a drawing is being changed.
+   */
+  async paint(rows, [left, top], colors, from = []) {
+    const at = (map, x, y) => (map[y]?.[x] ?? '.') === '.' ? null : map[y][x];
+    const height = Math.max(rows.length, from.length);
+    const width = Math.max(...rows.map((r) => r.length), ...from.map((r) => r.length));
+    const cells = [];
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) cells.push([x, y]);
+    const changed = cells.filter(([x, y]) => at(rows, x, y) !== at(from, x, y));
+    const place = ([x, y]) => [x + left, y + top];
+
+    for (const patch of patches(changed.filter(([x, y]) => !at(rows, x, y)), true)) {
+      await this.click('.palette-swatch.eraser');
+      this.primary = null;
+      await this.useTool('pencil');
+      await this.drag(scribble(patch).map(place).map(([x, y]) => [x + 0.5, y + 0.5]));
+    }
+
+    const solid = changed.filter(([x, y]) => at(rows, x, y));
+    const amount = {};
+    for (const [x, y] of solid) amount[at(rows, x, y)] = (amount[at(rows, x, y)] || 0) + 1;
+    const base = Object.keys(amount).sort((a, b) => amount[b] - amount[a])[0];
+    for (const patch of patches(solid, true)) {
+      const has = new Set(patch.map(String));
+      const inside = patch.filter(([x, y]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([i, j]) => has.has(`${x + i},${y + j}`)));
+      if (inside.length < 25) {
+        await this.stroke(colors[base], scribble(patch).map(place));
+        continue;
+      }
+      const inner = new Set(inside.map(String));
+      for (const edge of patches(patch.filter((c) => !inner.has(String(c))), true)) await this.stroke(colors[base], scribble(edge).map(place));
+      for (const area of patches(inside, false)) {
+        await this.useTool('fill');
+        const [x, y] = place(area[0]);
+        await this.drag([[x + 0.5, y + 0.5]]);
+      }
+    }
+    for (const key of Object.keys(amount)) {
+      if (key === base) continue;
+      for (const patch of patches(solid.filter(([x, y]) => at(rows, x, y) === key), true)) {
+        await this.stroke(colors[key], scribble(patch).map(place));
+      }
+    }
   }
 
   async addLayer(name) {
