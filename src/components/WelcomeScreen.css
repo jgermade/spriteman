@@ -35,7 +35,7 @@
       image-rendering: pixelated;
       image-rendering: crisp-edges;
       border-radius: 20px;
-      box-shadow: 0 10px 30px rgba(56, 189, 248, 0.25), 0 0 0 2px #223652;
+      box-shadow: 0 10px 30px rgba(233, 184, 114, 0.22);
     }
 
     .welcome-title {
