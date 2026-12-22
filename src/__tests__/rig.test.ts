@@ -203,6 +203,27 @@ describe('rig editing', () => {
     expect(armAt(2)).toEqual(block(17, 10, 19, 18));
   });
 
+  it('spreads the frames of a clip and fills all of them in one step', () => {
+    const layer = projectService.addLayer('sheet');
+    projectService.setTotalFrames(3);
+    [4, 8, 12].forEach((size, f) => projectService.setPixels(f, points(block(2, 2, 1 + size, 5)), '#111111', layer));
+    projectService.placeJoint(layer, 0, { x: 2, y: 2 });
+    const widths = () => Array.from({ length: projectService.state.meta.total_frames }, (_, f) =>
+      Object.keys(projectService.getLayerFramePixels(layer, f)).length / 4);
+    projectService.spreadFrames(2);
+    expect(widths()).toEqual([4, 4, 8, 8, 12]);
+    expect(armAt(4)).toEqual(armAt(0));
+    projectService.selectLayer(layer);
+    expect(projectService.getRigView(0).canInbetweenAll).toBe(true);
+    projectService.inbetweenClip(layer);
+    expect(widths()).toEqual([4, 6, 8, 10, 12]);
+    expect(projectService.getRigView(0).canInbetweenAll).toBe(false);
+    projectService.undo();
+    expect(widths()).toEqual([4, 4, 8, 8, 12]);
+    projectService.undo();
+    expect(widths()).toEqual([4, 8, 12]);
+  });
+
   it('uses a part drawn on one frame along the whole clip', () => {
     projectService.setTotalFrames(3);
     const layer = projectService.addLayer('late');

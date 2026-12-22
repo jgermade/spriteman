@@ -26,6 +26,21 @@ describe('morph of two drawings', () => {
     expect(Object.values(morph(0.5)).every((color) => ['#aa0000', '#0000aa'].includes(color))).toBe(true);
   });
 
+  it('leaves a figure in place when something sprouts from it', () => {
+    const body = disc(60, 40, 14, '#220022');
+    const breath: PixelMap = {};
+    for (let x = 10; x < 47; x++) for (let y = 38; y < 46; y++) breath[`${x},${y}`] = '#00ccff';
+    const half = createMorph(body, { ...breath, ...body })!(0.5);
+    expect(Object.keys(body).every((key) => half[key] === '#220022')).toBe(true);
+    expect(Object.values(half).filter((color) => color === '#00ccff').length).toBeGreaterThan(0);
+  });
+
+  it('keeps thin lines whole', () => {
+    const chain = (y: number) => Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`${40 + i},${y + (i % 2)}`, '#333333']));
+    const half = createMorph({ ...disc(25, 30, 12, '#aa0000'), ...chain(26) }, { ...disc(25, 30, 12, '#aa0000'), ...chain(33) })!(0.4);
+    expect(Object.values(half).filter((color) => color === '#333333')).toHaveLength(20);
+  });
+
   it('has nothing to do with an empty drawing', () => {
     expect(createMorph({}, disc(5, 5, 3, '#aa0000'))).toBeNull();
   });

@@ -175,6 +175,8 @@ export interface RigView {
   drawings: number;
   /** There are frames to fill between the drawing shown and the next one. */
   canInbetween: boolean;
+  /** The same, anywhere in the clip. */
+  canInbetweenAll: boolean;
   sway: number;
   bend: 1 | -1;
   /** Name of the part on the other side, when there is one. */
@@ -2390,13 +2392,32 @@ class ProjectService {
    */
   public inbetweenDrawings(layerId: string, frame: number): boolean {
     const layer = this.state.layers.find((l) => l.id === layerId);
-    const gap = layer && this.findDrawingGap(layer, frame);
-    if (!layer?.rig || !gap) return false;
+    const before = this.getRawJson();
+    if (!layer || !this.fillGap(layer, frame)) return false;
+    this.pushUndoSnapshot(before);
+    this.finishRigChange();
+    return true;
+  }
+
+  /** The same for every change of drawing in the clip, as a single step. */
+  public inbetweenClip(layerId: string): boolean {
+    const layer = this.state.layers.find((l) => l.id === layerId);
+    const before = this.getRawJson();
+    // Filling adds keys, so the frames to start from are listed first.
+    const filled = [...(layer?.poses || [])].map((key) => this.fillGap(layer!, key.frame));
+    if (!filled.includes(true)) return false;
+    this.pushUndoSnapshot(before);
+    this.finishRigChange();
+    return true;
+  }
+
+  private fillGap(layer: LayerData, frame: number): boolean {
+    const gap = this.findDrawingGap(layer, frame);
+    if (!layer.rig || !gap) return false;
     const { drawings } = layer.rig;
     const morph = createMorph($toRaw(drawings[gap.from.drawing]) as PixelMap, $toRaw(drawings[gap.to]) as PixelMap);
     if (!morph) return false;
 
-    this.pushUndoSnapshot();
     const easing = gap.from.easing === 'step' ? 'linear' : gap.from.easing;
     // Every pose is read before any key is written, as each key changes the ones around it.
     const added = gap.frames.map((at, i): PoseKey => ({
@@ -2405,7 +2426,6 @@ class ProjectService {
     layer.rig = { ...layer.rig, drawings: [...drawings, ...added.map((_, i) => morph(ease(easing, (i + 1) / gap.span)))] };
     const filled = new Set(gap.frames);
     layer.poses = [...layer.poses!.filter((key) => !filled.has(key.frame)), ...added].sort((a, b) => a.frame - b.frame);
-    this.finishRigChange();
     return true;
   }
 
@@ -2430,6 +2450,22 @@ class ProjectService {
     }
     this.updateJson();
     this.notify();
+  }
+
+  /**
+   * Sets the frames of the clip `step` apart, holding each one, which makes room for
+   * in-betweens. A looping clip also gets room between its last frame and the first.
+   */
+  public spreadFrames(step: number): void {
+    const total = this.state.meta.total_frames;
+    const next = this.isLooping() ? total * step : (total - 1) * step + 1;
+    if (step < 2 || next === total || next > 240) return;
+    const before = this.getRawJson();
+    for (let at = this.isLooping() ? total : total - 1; at > 0; at--) {
+      for (let i = 1; i < step; i++) this.insertFrame(at, true, false, false);
+    }
+    this.pushUndoSnapshot(before);
+    this.finishRigChange();
   }
 
   /** The part under a point: the active one if it is there, otherwise the topmost. */
@@ -2602,6 +2638,7 @@ class ProjectService {
       easing: (key ?? held)?.easing ?? 'easeInOut',
       drawings: layer?.rig?.drawings.length ?? 0,
       canInbetween: !!layer && !!this.findDrawingGap(layer, frame),
+      canInbetweenAll: !!layer?.poses?.some((k) => this.findDrawingGap(layer, k.frame)),
       sway: layer?.rig?.sway ?? 0,
       bend: layer?.rig?.bend ?? 1,
       opposite: (layer && this.oppositePart(layer)?.name) ?? null,

@@ -137,6 +137,8 @@ rig:
   tools: Herramientas de pose
   frames: Fotogramas
   loop: Ciclo
+  spread: Separar fotogramas
+  spread_title: Separa los fotogramas para dejar hueco a los intermedios. Cada uno se mantiene hasta el siguiente
   loop_title: Enlaza la última pose con la primera para que el ciclo no salte
   joint: "Articulación: clic donde gira el sprite. Se une al sprite que haya debajo"
   rotate: "Rotar: arrastra un sprite alrededor de su articulación"
@@ -168,6 +170,8 @@ rig:
   drawing_add_title: Duplica el dibujo del sprite y lo usa desde este fotograma
   inbetween: Generar intermedios
   inbetween_title: Crea las formas entre este dibujo y el siguiente
+  inbetween_all: Generar en toda la animación
+  inbetween_all_title: Crea los intermedios de todos los cambios de dibujo de esta animación
   inbetween_none: Necesita un fotograma entre dos dibujos distintos del sprite
   sway: Inercia
   sway_title: "El sprite se arrastra tras el movimiento: pelo, capas, bufandas"

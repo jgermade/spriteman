@@ -137,6 +137,8 @@ rig:
   tools: Pose tools
   frames: Frames
   loop: Cycle
+  spread: Spread frames
+  spread_title: Set the frames apart to make room for in-betweens. Each one is held until the next
   loop_title: Blend the last pose back into the first so the cycle does not jump
   joint: "Joint: click where the sprite turns. It attaches to the sprite underneath"
   rotate: "Rotate: drag a sprite around its joint"
@@ -168,6 +170,8 @@ rig:
   drawing_add_title: Duplicate the drawing of this sprite and use it from this frame on
   inbetween: Fill in-betweens
   inbetween_title: Create the shapes between this drawing and the next one
+  inbetween_all: Fill the whole clip
+  inbetween_all_title: Create the in-betweens of every change of drawing in this clip
   inbetween_none: Needs a frame between two different drawings of this sprite
   sway: Follow-through
   sway_title: "The sprite trails behind the motion: hair, capes, scarves"

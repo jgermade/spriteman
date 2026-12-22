@@ -14,6 +14,8 @@
   onPastePose,
   onAddDrawing,
   onInbetween,
+  onInbetweenAll,
+  onSpread,
   onSetFrames,
   onSetLoop,
   onSetSymmetric,
@@ -53,6 +55,11 @@
     </label>
     <label class="paint-option" :title="t('rig.loop_title')"><input type="checkbox" data-rig="loop" :checked="!!view?.loop"
         @change="onSetLoop?.($event.target.checked)" />{{ t('rig.loop') }}</label>
+  </div>
+  <div class="rig-row" role="group" :aria-label="t('rig.spread')" :title="t('rig.spread_title')">
+    <span class="rig-label">{{ t('rig.spread') }}</span>
+    <button :each="step in [2, 3, 4]" :key="step" type="button" class="rig-button" :data-rig="`spread-${step}`"
+      :disabled="(totalFrames || 1) < 2 || totalFrames * step > 240" @click="onSpread?.(step)">×{{ step }}</button>
   </div>
 
   <div class="paint-tools" role="group" :aria-label="t('rig.tools')">
@@ -103,6 +110,8 @@
     </div>
     <button type="button" class="rig-button" data-rig="inbetween" :title="view?.canInbetween ? t('rig.inbetween_title') : t('rig.inbetween_none')"
       :disabled="!view?.canInbetween" @click="onInbetween?.()">{{ t('rig.inbetween') }}</button>
+    <button type="button" class="rig-button" data-rig="inbetween-all" :title="view?.canInbetweenAll ? t('rig.inbetween_all_title') : t('rig.inbetween_none')"
+      :disabled="!view?.canInbetweenAll" @click="onInbetweenAll?.()">{{ t('rig.inbetween_all') }}</button>
 
     <label class="rig-field" :title="t('rig.sway_title')">{{ t('rig.sway') }}
       <input type="range" min="0" max="100" step="5" data-rig="sway" :value="String(Math.round((view?.sway || 0) * 100))"

@@ -4,19 +4,25 @@
  * Fading or averaging pixels ruins pixel art, so shapes are blended instead: each drawing
  * becomes a signed distance field (how deep inside or far outside every pixel is) and the
  * in-between outline is where the blended field crosses zero. The large areas of colour
- * are blended the same way; small details, which would melt, come from the nearer drawing.
- * No colour is ever invented.
+ * are blended the same way; small details and thin lines, which would melt, come from the
+ * nearer drawing. No colour is ever invented.
  */
 import type { PixelMap } from './cel.helper';
+import { splitPieces } from './image.helper';
 
 interface Box { left: number; top: number; width: number; height: number }
-type Field = (u: number, v: number) => number;
+/** Depth at a point of the drawing's own space. */
+type Field = (x: number, y: number) => number;
+/** Takes a point of the first drawing to its place in the second: `scale * p + shift`. */
+interface Fit { sx: number; sy: number; dx: number; dy: number }
 
 /** Colours covering this share of either drawing are areas; the rest is detail. */
 const AREA_SHARE = 0.12;
 /** Depth given to a colour that one of the drawings lacks. */
 const ABSENT = -8;
 const FAR = 1e9;
+/** Thin strokes shorter than this are just the corners of a shape. */
+const MIN_LINE = 8;
 
 function readBox(drawing: PixelMap): Box | null {
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
@@ -78,9 +84,9 @@ function distanceField(box: Box, has: (x: number, y: number) => boolean): Field 
     const i = Math.min(height - 1, Math.max(0, y)) * width + Math.min(width - 1, Math.max(0, x));
     return inside[i] > 0 ? Math.sqrt(inside[i]) - 0.5 : 0.5 - Math.sqrt(outside[i]);
   };
-  return (u, v) => {
-    const x = u * box.width + 0.5;
-    const y = v * box.height + 0.5;
+  return (px, py) => {
+    const x = px - box.left + 0.5;
+    const y = py - box.top + 0.5;
     const [ix, iy] = [Math.floor(x), Math.floor(y)];
     const [fx, fy] = [x - ix, y - iy];
     return (depth(ix, iy) * (1 - fx) + depth(ix + 1, iy) * fx) * (1 - fy)
@@ -88,14 +94,70 @@ function distanceField(box: Box, has: (x: number, y: number) => boolean): Field 
   };
 }
 
+const colorAt = (drawing: PixelMap, x: number, y: number): string | undefined => drawing[`${Math.floor(x)},${Math.floor(y)}`];
+
+/**
+ * Chooses how the drawings correspond. Fitting their boxes follows a shape that stretches,
+ * but when something sprouts from a figure it would distort the rest, and then leaving it
+ * in place or just moving it matches better.
+ */
+function chooseFit(from: PixelMap, to: PixelMap, a: Box, b: Box): Fit {
+  const middle = (drawing: PixelMap) => {
+    const points = Object.keys(drawing).map((key) => key.split(',').map(Number));
+    return [0, 1].map((axis) => points.reduce((sum, point) => sum + point[axis], 0) / points.length);
+  };
+  const [ma, mb] = [middle(from), middle(to)];
+  const [sx, sy] = [b.width / a.width, b.height / a.height];
+  const candidates: Fit[] = [
+    { sx, sy, dx: b.left - sx * a.left, dy: b.top - sy * a.top },
+    { sx: 1, sy: 1, dx: 0, dy: 0 },
+    { sx: 1, sy: 1, dx: Math.round(mb[0] - ma[0]), dy: Math.round(mb[1] - ma[1]) },
+  ];
+  const score = ({ sx: scaleX, sy: scaleY, dx, dy }: Fit) => {
+    let same = 0;
+    for (const key in to) {
+      const [x, y] = key.split(',').map(Number);
+      const match = colorAt(from, (x + 0.5 - dx) / scaleX, (y + 0.5 - dy) / scaleY);
+      if (match) same += match === to[key] ? 1 : 0.4;
+    }
+    // What the first drawing leaves uncovered counts against, at the size it would have.
+    return same / (Object.keys(to).length + Object.keys(from).length * scaleX * scaleY - same);
+  };
+  return candidates.reduce((best, fit) => (score(fit) > score(best) + 0.02 ? fit : best));
+}
+
+/** Lines and other strokes too thin for a 3 x 3 block, such as a chain or a blade. */
+function thinParts(drawing: PixelMap): PixelMap {
+  const thick = new Set<string>();
+  for (const key in drawing) {
+    const [x, y] = key.split(',').map(Number);
+    const block: string[] = [];
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) block.push(`${x + dx},${y + dy}`);
+    if (block.every((near) => near in drawing)) for (const near of block) thick.add(near);
+  }
+  const rest = Object.fromEntries(Object.entries(drawing).filter(([key]) => !thick.has(key)));
+  return Object.assign({}, ...splitPieces(rest).filter((piece) => Object.keys(piece).length >= MIN_LINE));
+}
+
+const cover = (a: Box, left: number, top: number, right: number, bottom: number): Box => {
+  const box = { left: Math.min(a.left, Math.floor(left)), top: Math.min(a.top, Math.floor(top)) };
+  return { ...box, width: Math.max(a.left + a.width, Math.ceil(right)) - box.left, height: Math.max(a.top + a.height, Math.ceil(bottom)) - box.top };
+};
+
 /**
  * Prepares the change from one drawing to another and returns the drawing at any point
  * of the way (0 to 1). Null when either is empty: there is no shape to go to.
  */
 export function createMorph(from: PixelMap, to: PixelMap): ((t: number) => PixelMap) | null {
-  const ends = [from, to].map((drawing) => ({ drawing, box: readBox(drawing), amount: new Map<string, number>() }));
-  if (!ends[0].box || !ends[1].box) return null;
-  const boxes = ends.map((end) => end.box!);
+  const [a, b] = [readBox(from), readBox(to)];
+  if (!a || !b) return null;
+  const { sx, sy, dx, dy } = chooseFit(from, to, a, b);
+  // Each space also covers the other drawing, so distances are right all over it.
+  const spaces = [
+    cover(a, (b.left - dx) / sx, (b.top - dy) / sy, (b.left + b.width - dx) / sx, (b.top + b.height - dy) / sy),
+    cover(b, a.left * sx + dx, a.top * sy + dy, (a.left + a.width) * sx + dx, (a.top + a.height) * sy + dy),
+  ];
+  const ends = [from, to].map((drawing) => ({ drawing, thin: thinParts(drawing), amount: new Map<string, number>() }));
 
   const areas = new Set<string>();
   for (const { drawing, amount } of ends) {
@@ -104,38 +166,45 @@ export function createMorph(from: PixelMap, to: PixelMap): ((t: number) => Pixel
     const most = Math.max(...amount.values());
     for (const [color, count] of amount) if (count === most || count >= colors.length * AREA_SHARE) areas.add(color);
   }
-  const shapes = ends.map(({ drawing }, i) => distanceField(boxes[i], (x, y) => drawing[`${x},${y}`] !== undefined));
+  const shapes = ends.map(({ drawing }, i) => distanceField(spaces[i], (x, y) => drawing[`${x},${y}`] !== undefined));
   const fields = [...areas].map((color) => ({
     color,
     depth: ends.map(({ drawing, amount }, i): Field => (amount.has(color)
-      ? distanceField(boxes[i], (x, y) => drawing[`${x},${y}`] === color)
+      ? distanceField(spaces[i], (x, y) => drawing[`${x},${y}`] === color)
       : () => ABSENT)),
   }));
 
   return (t) => {
-    const mix = (a: number, b: number) => a + (b - a) * t;
-    const left = mix(boxes[0].left, boxes[1].left);
-    const top = mix(boxes[0].top, boxes[1].top);
-    const width = mix(boxes[0].width, boxes[1].width);
-    const height = mix(boxes[0].height, boxes[1].height);
-    const near = t < 0.5 ? 0 : 1;
+    const mix = (first: number, second: number) => first + (second - first) * t;
+    const [zoomX, zoomY] = [mix(1, sx), mix(1, sy)];
+    const near = ends[t < 0.5 ? 0 : 1];
+    const [space] = spaces;
+    const left = Math.floor(space.left * zoomX + t * dx);
+    const top = Math.floor(space.top * zoomY + t * dy);
+    const right = Math.ceil((space.left + space.width) * zoomX + t * dx);
+    const bottom = Math.ceil((space.top + space.height) * zoomY + t * dy);
     const out: PixelMap = {};
-    for (let y = Math.floor(top); y < top + height; y++) {
-      for (let x = Math.floor(left); x < left + width; x++) {
-        const u = (x + 0.5 - left) / width;
-        const v = (y + 0.5 - top) / height;
-        if (u < 0 || v < 0 || u >= 1 || v >= 1 || mix(shapes[0](u, v), shapes[1](u, v)) <= 0) continue;
-        const { left: nearLeft, top: nearTop, width: nearWidth, height: nearHeight } = boxes[near];
-        const detail = ends[near].drawing[`${nearLeft + Math.floor(u * nearWidth)},${nearTop + Math.floor(v * nearHeight)}`];
+    for (let y = top; y < bottom; y++) {
+      for (let x = left; x < right; x++) {
+        const [ax, ay] = [(x + 0.5 - t * dx) / zoomX, (y + 0.5 - t * dy) / zoomY];
+        const [bx, by] = [ax * sx + dx, ay * sy + dy];
+        const [nx, ny] = t < 0.5 ? [ax, ay] : [bx, by];
+        const line = colorAt(near.thin, nx, ny);
+        if (line) {
+          out[`${x},${y}`] = line;
+          continue;
+        }
+        if (mix(shapes[0](ax, ay), shapes[1](bx, by)) <= 0) continue;
+        const detail = colorAt(near.drawing, nx, ny);
         let color = detail;
         if (!detail || areas.has(detail)) {
           let deepest = -Infinity;
           for (const field of fields) {
-            const depth = mix(field.depth[0](u, v), field.depth[1](u, v));
+            const depth = mix(field.depth[0](ax, ay), field.depth[1](bx, by));
             if (depth > deepest) [deepest, color] = [depth, field.color];
           }
         }
-        out[`${x},${y}`] = color;
+        out[`${x},${y}`] = color!;
       }
     }
     return out;

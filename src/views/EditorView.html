@@ -1200,6 +1200,17 @@
       if (selectedId) projectService.inbetweenDrawings(selectedId, selectedFrameIndex);
       afterRigChange();
     },
+    onInbetweenAll: () => {
+      const selectedId = projectService.getState().selectedLayerId;
+      if (selectedId) projectService.inbetweenClip(selectedId);
+      afterRigChange();
+    },
+    onSpread: (step: number) => {
+      projectService.spreadFrames(step);
+      selectedFrameIndex = Math.min(selectedFrameIndex * step, projectService.getState().meta.total_frames - 1);
+      afterRigChange();
+      animationService.seek(selectedFrameIndex);
+    },
     onSetFrames: (count: number) => {
       projectService.setTotalFrames(count);
       animationService.reloadProject(projectService.getEngineJson());
