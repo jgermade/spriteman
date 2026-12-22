@@ -4,6 +4,9 @@
   secondaryColor,
   isTempSwapped,
   palette,
+  customColors,
+  onAddColors,
+  onRemoveColor,
   onSelectPrimary,
   onSelectSecondary,
   onSelectColors,
@@ -11,13 +14,20 @@
 }" type="text/typescript">
   const _d = (module: any) => module?.default ?? module;
   const Icon = _d(await import('./Icon.html'));
+  const { parseColors } = await import('../helpers/palette.helper');
+
+  let isAdding = false;
+  let draft = '';
+  let isInvalid = false;
 
   let curPrimary = primaryColor || '#000000';
   let curSecondary = secondaryColor || '#ffffff';
 
   $: curPrimary = primaryColor || '#000000';
   $: curSecondary = secondaryColor || '#ffffff';
-  $: colorList = palette || [];
+  $: ownColors = customColors || [];
+  $: colorList = [...(palette || []), ...ownColors];
+  $: pickerValue = parseColors(draft)[0] || '#ffffff';
 
   const isEraserPrimary = () => curPrimary === '__eraser__';
   const isEraserSecondary = () => curSecondary === '__eraser__';
@@ -42,6 +52,29 @@
       primaryColor = color;
       onSelectPrimary?.(color);
     }
+  };
+
+  const toggleAdding = () => {
+    isAdding = !isAdding;
+    isInvalid = false;
+    if (!isAdding) return;
+    // Starts from the colour in use, so a colour picked from the canvas can be kept.
+    draft = isEraserPrimary() ? '#ffffff' : curPrimary;
+    setTimeout(() => (document.querySelector('[data-color="hex"]') as HTMLInputElement | null)?.select());
+  };
+
+  const setDraft = (value: string) => {
+    draft = value;
+    isInvalid = false;
+  };
+
+  const addDraft = () => {
+    const colors = parseColors(draft);
+    isInvalid = colors.length === 0;
+    if (isInvalid) return;
+    onAddColors?.(colors.filter((color: string) => !(palette || []).includes(color)));
+    onSelectPrimary?.(colors[0]);
+    isAdding = false;
   };
 
   const handleContextMenu = (e: MouseEvent, color: string) => {
@@ -102,7 +135,7 @@
         'selected-secondary': isSecondary(color)
       }"
       :style="`background-color: ${color};`"
-      :title="`${color}&#10;• Clic Izq: Color I (Izq)&#10;• Clic Der: Color D (Der)`"
+      :title="`${color}\n${t('palette.swatch_title')}`"
       @click="handleClick($event, color)"
       @contextmenu="handleContextMenu($event, color)"
     >
@@ -110,6 +143,23 @@
       <span :elseif="isPrimary(color)" class="swatch-badge primary">{{ t('palette.slot_primary_tag') }}</span>
       <span :elseif="isSecondary(color)" class="swatch-badge secondary">{{ t('palette.slot_secondary_tag') }}</span>
     </button>
+    <button
+      type="button"
+      class="palette-swatch add"
+      data-color="new"
+      :aria-expanded="String(isAdding)"
+      :title="t('palette.add_title')"
+      :aria-label="t('palette.add_title')"
+      @click="toggleAdding()"
+    ><Icon name="plus" :size="14" /></button>
   </div>
-  <div class="palette-hint-text">Clic Izq: Color I • Clic Der: Color D • CMD/ALT: Intercambio Temp • [X]: Intercambiar</div>
+  <div :if="isAdding" class="palette-add-form">
+    <input type="color" data-color="picker" :value="pickerValue" :aria-label="t('palette.picker')" :title="t('palette.picker')" @input="setDraft($event.target.value)" />
+    <input type="text" data-color="hex" spellcheck="false" autocomplete="off" :value="draft" :aria-label="t('palette.hex')" :title="t('palette.hex')"
+      @input="setDraft($event.target.value)" @keydown="$event.key === 'Enter' && addDraft()" />
+    <button type="button" class="rig-button" data-color="add" @click="addDraft()">{{ t('palette.add') }}</button>
+    <p class="palette-add-help" :class="{ invalid: isInvalid }" role="status">{{ isInvalid ? t('palette.invalid') : t('palette.add_help') }}</p>
+  </div>
+  <button :if="ownColors.some(isPrimary)" type="button" class="rig-button palette-remove" data-color="remove" :title="t('palette.remove_title')" @click="onRemoveColor?.(curPrimary)">{{ t('palette.remove') }} {{ curPrimary }}</button>
+  <div class="palette-hint-text">{{ t('palette.hint') }}</div>
 </div>

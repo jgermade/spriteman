@@ -23,6 +23,7 @@ import {
   unbakeEdit,
   worldMatrix,
 } from '../helpers/rig.helper';
+import { parseColors } from '../helpers/palette.helper';
 /**
  * Project document state management service.
  */
@@ -129,6 +130,8 @@ export interface ProjectState {
   frame_pixels: Record<number, Record<string, string>>;
   animations: AnimationClipData[];
   activeAnimationId: string;
+  /** The project's own colours, shown after the standard palette. */
+  colors: string[];
   rawJson: string;
 }
 
@@ -213,6 +216,7 @@ class ProjectService {
         canvas_height: 64,
       },
       sheets: [],
+      colors: [],
       layers: [],
       selectedLayerId: null,
       frame_pixels: {},
@@ -590,6 +594,8 @@ class ProjectService {
 
       this.state.layers = parsed.layers || [];
       this.state.sheets = parsed.sheets || [];
+      // Validated: these end up in style attributes and the file can come from anywhere.
+      this.state.colors = Array.isArray(parsed.colors) ? parseColors(parsed.colors.join(' ')) : [];
       for (const layer of this.state.layers) {
         if (layer.visible === undefined) layer.visible = true;
         layer.frame_pixels = {};
@@ -749,6 +755,25 @@ class ProjectService {
   public setFps(fps: number): void {
     this.pushUndoSnapshot();
     this.state.meta.fps = fps;
+    this.updateJson();
+    this.notify();
+  }
+
+  /** Adds colours to the project palette, skipping the ones it already has. */
+  public addColors(colors: string[]): void {
+    const fresh = colors.filter((color) => !this.state.colors.includes(color));
+    if (!fresh.length) return;
+    this.pushUndoSnapshot();
+    this.state.colors = [...this.state.colors, ...fresh];
+    this.updateJson();
+    this.notify();
+  }
+
+  /** Takes a colour out of the project palette. Pixels painted with it stay as they are. */
+  public removeColor(color: string): void {
+    if (!this.state.colors.includes(color)) return;
+    this.pushUndoSnapshot();
+    this.state.colors = this.state.colors.filter((c) => c !== color);
     this.updateJson();
     this.notify();
   }
@@ -2713,6 +2738,7 @@ class ProjectService {
       version: DOCUMENT_VERSION,
       meta: this.state.meta,
       sheets: this.state.sheets || [],
+      colors: this.state.colors.length ? this.state.colors : undefined,
       layers,
       animations,
       activeAnimationId: this.state.activeAnimationId,

@@ -127,6 +127,14 @@ export class EditorDriver {
     this.tool = tool;
   }
 
+  /** Adds a whole list of colours to the project palette in one go. */
+  async addColors(colors) {
+    await this.click('[data-color="new"]');
+    await this.type('[data-color="hex"]', colors.join(' '));
+    await this.page.waitForSelector(`.palette-swatch[style*="${colors.at(-1)}"]`);
+    this.primary = null;
+  }
+
   async colors(primary, secondary) {
     if (primary && this.primary !== primary) {
       await this.click(`.palette-swatch[style*="${primary}"]`);

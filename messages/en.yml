@@ -167,6 +167,16 @@ palette:
   slot_primary_title: "Left color: click any swatch"
   slot_secondary_title: "Right color: right-click any swatch"
   swap_title: "Swap colors [X] (or hold CMD/ALT)"
+  swatch_title: "• Left click: left color\n• Right click: right color"
+  hint: "Left click: color L • Right click: color R • CMD/ALT: temporary swap • [X]: swap"
+  add_title: "Add your own colors"
+  add: Add
+  add_help: "Type a code such as #aa272c, or paste several at once."
+  picker: "Choose color"
+  hex: "Color codes"
+  invalid: "There is no valid color. Use codes such as #aa272c."
+  remove: Remove
+  remove_title: "Remove the color from the palette; painted pixels stay the same"
   eraser_title: "Eraser — removes pixels\n• Left click: left color\n• Right click: right color"
 
 settings:

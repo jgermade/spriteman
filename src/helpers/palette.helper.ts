@@ -31,3 +31,21 @@ export const PIXEL_ART_PALETTE: string[] = [
 export function getDefaultPixelSize(): CanvasSizePreset {
   return STANDARD_PIXEL_SIZES[4]; // 64x64
 }
+
+/**
+ * Reads every colour in a text: `#rgb`, `#rrggbb`, with or without `#`, and lists in any
+ * layout, including one pasted into a single-line field, which loses its line breaks.
+ * Returns lowercase `#rrggbb` without repeats; anything else is ignored.
+ */
+export const parseColors = (text: string): string[] => {
+  const colors = new Set<string>();
+  for (const [, hash, digits] of text.toLowerCase().matchAll(/(#?)([0-9a-z]+)/g)) {
+    if (!/^[0-9a-f]+$/.test(digits)) continue;
+    if (digits.length % 6 === 0) {
+      for (const color of digits.match(/.{6}/g)!) colors.add(`#${color}`);
+    } else if (hash && digits.length === 3) {
+      colors.add(`#${[...digits].map((digit) => digit + digit).join('')}`);
+    }
+  }
+  return [...colors];
+};

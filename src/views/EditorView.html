@@ -648,6 +648,10 @@
         setField(hierarchyTree, 'isPivotMode', canvasService.isPivotMode());
       }
 
+      if (pixelPalette?.data && pixelPalette.data.customColors.join() !== projState.colors.join()) {
+        pixelPalette.data.customColors = [...projState.colors];
+      }
+
       canvasWidth = projState.meta.canvas_width;
       canvasHeight = projState.meta.canvas_height;
       fps = projState.meta.fps;
@@ -1282,6 +1286,15 @@
     secondaryColor: '#ffffff',
     isTempSwapped: false,
     palette: PIXEL_ART_PALETTE,
+    customColors: [...projectService.getState().colors],
+    onAddColors: (colors: string[]) => {
+      projectService.addColors(colors);
+      saveCurrentProject();
+    },
+    onRemoveColor: (color: string) => {
+      projectService.removeColor(color);
+      saveCurrentProject();
+    },
     onSelectPrimary: (color: string) => {
       if (pixelPalette?.data) {
         pixelPalette.data.primaryColor = color;

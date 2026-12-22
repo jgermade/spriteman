@@ -167,6 +167,16 @@ palette:
   slot_primary_title: "Color izquierdo: clic en cualquier muestra"
   slot_secondary_title: "Color derecho: clic derecho en cualquier muestra"
   swap_title: "Intercambiar colores [X] (o mantener CMD/ALT)"
+  swatch_title: "• Clic izquierdo: color izquierdo\n• Clic derecho: color derecho"
+  hint: "Clic izq.: color I • Clic der.: color D • CMD/ALT: intercambio temporal • [X]: intercambiar"
+  add_title: "Añadir colores propios"
+  add: Añadir
+  add_help: "Escribe un código como #aa272c o pega varios a la vez."
+  picker: "Elegir color"
+  hex: "Códigos de color"
+  invalid: "No hay ningún color válido. Usa códigos como #aa272c."
+  remove: Quitar
+  remove_title: "Quitar el color de la paleta; lo ya pintado no cambia"
   eraser_title: "Borrador — borra píxeles\n• Clic izquierdo: color izquierdo\n• Clic derecho: color derecho"
 
 settings:

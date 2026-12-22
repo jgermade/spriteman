@@ -11,10 +11,10 @@ import { EditorDriver } from './ui-driver.mjs';
 const [output = 'knight.spritemotion.json', url = 'http://localhost:3111/'] = process.argv.slice(2);
 const ui = await EditorDriver.open(url);
 
-// The reference colours, matched to the editor palette.
+// The colours of the reference, added to the project palette.
 const COLORS = {
-  a: '#ac3232', b: '#45283c', c: '#cbdbfc', d: '#9badb7', e: '#222034', f: '#696a6a',
-  g: '#d9a066', h: '#ffffff', i: '#323c39', j: '#663931', k: '#8f563b',
+  a: '#aa272c', b: '#871f23', c: '#e5e3e0', d: '#b6b2a8', e: '#352e3f', f: '#76746d',
+  g: '#dfb25b', h: '#fffff2', i: '#24404d', j: '#3d2c12', k: '#ad873d',
 };
 // Where the 40x30 reference frame sits on the 64x64 canvas.
 const LEFT = 12;
@@ -77,7 +77,10 @@ const DUST = [
 ];
 const dust = (stage) => ui.paint(DUST[stage], at(-1, 26), COLORS);
 
-await phase('project', () => ui.createProject('knight', '64x64', 12));
+await phase('project', async () => {
+  await ui.createProject('knight', '64x64', 12);
+  await ui.addColors(Object.values(COLORS));
+});
 
 await phase('drawing 9 sprites', async () => {
   for (const [index, [name, place, rows]] of SPRITES.entries()) {
