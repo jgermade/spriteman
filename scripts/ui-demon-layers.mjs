@@ -260,24 +260,31 @@ const links = (curve, step = 4.4) => {
 };
 const SKULL = ['..oooo..', 'ooLLLoo.', 'ooLLLoo.', 'rrooooo.', 'rr###oo.', '.r###o#r', '..roor#r', '..rooor.', '...oro..'];
 
-await phase('right chain', async () => {
-  await ui.selectLayer('chain_r');
-  for (const [frame, curve, [x, y]] of [
-    [7, [[163, 141], [169, 139], [173, 143], [178, 141], [179, 134]], [176, 123]],
-    [8, [[160, 149], [166, 145], [171, 147], [174, 154], [179, 157], [183, 154], [185, 149]], [182, 138]],
+const SKULL_L = ['.oooooo', 'oLLLooo', 'oLooorr', '#o##orr', '#o##orr', '#oooorr', '.oooor.', '.oro...'];
+const SKULL_TILTED = ['...oo...', '..ooo...', '.ooorr..', 'ooorrrr.', 'LLo##rr.', 'LLo##orr', 'o#o#oor.', '.##rroo.', '..#ooo..'];
+
+await phase('chains by hand', async () => {
+  for (const [name, frame, curve, end, skull, [x, y]] of [
+    ['chain_r', 7, [[163, 141], [169, 139], [173, 143], [178, 141], [179, 134]], [180, 130], SKULL, [176, 123]],
+    ['chain_r', 8, [[160, 149], [166, 145], [171, 147], [174, 154], [179, 157], [183, 154], [185, 149]], [186, 145], SKULL, [182, 138]],
+    ['chain_l', 7, [[102, 130], [97, 132], [92, 134], [88, 132], [86, 126]], [86, 123], SKULL_L, [82, 116]],
+    ['chain_l', 8, [[110, 124], [104, 126], [98, 130], [94, 135], [92, 139], [86, 140]], [83, 138], SKULL_TILTED, [77, 131]],
   ]) {
     await ui.goTo(frame);
+    await ui.selectLayer(name);
     await ui.useTool('selection');
     await ui.drag([[0.5, 0.5], [255.5, 255.5]]);
     await ui.click('[data-selection-action="delete"]');
-    await pencil(BLACK, 1, [...links(curve), [x + 4, y + 7]]);
-    await ui.paint(SKULL, [x + LEFT, y + TOP], { o: CLAW, L: '#e1924d', r: SKIN, '#': BLACK });
+    await pencil(BLACK, 1, [...links(curve), end]);
+    await ui.paint(skull, [x + LEFT, y + TOP], { o: CLAW, L: '#e1924d', r: SKIN, '#': BLACK });
   }
-  // A link that stayed with the robe, loose in the last of the two frames.
+  // A link and a fold of the robe, loose in the last of the two frames.
   await ui.selectLayer('body');
   await ui.useTool('selection');
-  await ui.drag([[158.5 + LEFT, 152.5 + TOP], [161.5 + LEFT, 155.5 + TOP]]);
-  await ui.click('[data-selection-action="delete"]');
+  for (const [from, to] of [[[158, 152], [161, 155]], [[89, 140], [96, 142]]]) {
+    await ui.drag([from, to].map(([x, y]) => [x + LEFT + 0.5, y + TOP + 0.5]));
+    await ui.click('[data-selection-action="delete"]');
+  }
 });
 
 await phase('export', async () => {
