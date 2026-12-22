@@ -62,6 +62,13 @@ brush:
   pressure_density: La presión cambia la densidad
   pressure_title: "Con una tableta: el tamaño elegido es el que se alcanza apretando del todo"
 
+anchor:
+  title: Ancla
+  tool: "Colocar el ancla: clic en el punto de apoyo"
+  feet: A los pies
+  feet_title: "Colocar el ancla donde pisa el dibujo de este cuadro"
+  trimmed: "Esta animación se exporta a {size} px."
+
 timeline:
   play: Reproducir
   pause: Pausa
@@ -192,6 +199,9 @@ palette:
   eraser_title: "Borrador — borra píxeles\n• Clic izquierdo: color izquierdo\n• Clic derecho: color derecho"
 
 settings:
+  crop_title: "¿Reducir el lienzo a {size}?"
+  crop_message: "Quedará fuera parte de: {names}. Lo recortado se pierde al guardar; puedes deshacerlo antes de cerrar el proyecto."
+  crop_confirm: Recortar
   title: Ajustes de sprite y velocidad
   canvas_size: "Tamaño del lienzo (px):"
   fps: "Velocidad de animación (FPS):"
@@ -265,6 +275,7 @@ export:
   scope_project_hint: Capas, clips y datos editables
   format_title: Formato
   svg_hint: Vector pixel-perfect
+  png_hint: Hojas para juegos (.zip)
   ico_hint: Icono de Windows
   ani_hint: Cursor animado de Windows
   download: Descargar
@@ -276,5 +287,7 @@ export:
   summary_animation_svg: Exporta la animación activa como SVG autónomo con loop continuo.
   summary_animation_lottie: Exporta la animación activa como shapes compatibles con LottieFiles.
   summary_animation_ani: Exporta la animación activa como cursor ANI de Windows con timing por frame.
+  summary_animation_png: Exporta la animación activa como hoja PNG recortada, con su tamaño de cuadro y su ancla en un JSON.
+  summary_project_png: Exporta una hoja PNG por animación, cada una recortada a su tamaño, y un JSON con tamaños y anclas.
   summary_project_spritemotion: Exporta el proyecto editable completo en el formato JSON de Spritemotion.
   save_failed: No se ha podido guardar el proyecto.

@@ -16,6 +16,7 @@
   const CanvasStageComponent = _d(await import('../components/CanvasStage.html'));
   const FrameStripComponent = _d(await import('../components/FrameStrip.html'));
   const HierarchyTreeComponent = _d(await import('../components/HierarchyTree.html'));
+  const AnchorPanelComponent = _d(await import('../components/AnchorPanel.html'));
   const BrushPanelComponent = _d(await import('../components/BrushPanel.html'));
   const { MAX_BRUSH_SIZE } = await import('../helpers/brush.helper');
   const RigPanelComponent = _d(await import('../components/RigPanel.html'));
@@ -28,11 +29,14 @@
   const WelcomeScreenComponent = _d(await import('../components/WelcomeScreen.html'));
 
   const { STANDARD_PIXEL_SIZES, PIXEL_ART_PALETTE } = await import('../helpers/palette.helper');
+  const { buildZip } = await import('../helpers/zip.helper');
   const { getDiscreteFrameIndex, getOnionFrameIndex } = await import('../helpers/animation.helper');
   const { mirrorPixels, replacePixelColor } = await import('../helpers/canvas.helper');
   const {
     buildAni,
     buildIco,
+    buildSpriteSheets,
+    renderSheetPng,
     exportAnimationSvg,
     exportFrameSvg,
     exportLottie,
@@ -57,6 +61,8 @@
   let hierarchyTree: any;
   let rigPanel: any;
   let isPoseTool = false;
+  let isAnchorTool = false;
+  let anchorPanel: any;
   let pixelPalette: any;
   let brushPanel: any;
   let projectModal: any;
@@ -339,6 +345,7 @@
   const exportSelection = async (scope: string, format: string): Promise<void> => {
     if (!activeProjectName) return;
     try {
+      if (scope === 'project') projectService.refreshAllClips();
       const projectJson = projectService.getRawJson();
       const animation = readActiveAnimation(projectJson);
       const projectName = safeExportName(activeProjectName);
@@ -346,6 +353,12 @@
 
       if (scope === 'project' && format === 'spritemotion') {
         downloadBlob(new Blob([projectJson], { type: 'application/json' }), `${projectName}.spritemotion.json`);
+      } else if (format === 'png') {
+        const sheets = buildSpriteSheets(projectJson, scope === 'animation');
+        const files = [{ name: `${projectName}.json`, data: new TextEncoder().encode(JSON.stringify(sheets.data, null, 2)) }];
+        for (const sheet of sheets.images) files.push({ name: sheet.name, data: await renderSheetPng(sheet) });
+        const name = scope === 'animation' ? `${projectName}-${animationName}` : projectName;
+        downloadBlob(new Blob([buildZip(files) as BlobPart], { type: 'application/zip' }), `${name}.zip`);
       } else if (scope === 'frame' && format === 'svg') {
         downloadBlob(new Blob([exportFrameSvg(animation, selectedFrameIndex)], { type: 'image/svg+xml' }), `${animationName}-frame-${selectedFrameIndex + 1}.svg`);
       } else if (scope === 'animation' && format === 'svg') {
@@ -474,11 +487,27 @@
   };
 
   const handleCanvasSizeChange = (e: Event) => {
-    const [width, height] = (e.target as HTMLSelectElement).value.split('x').map(Number);
-    projectService.setCanvasSize(width, height);
-    canvasService.setCanvasSize(width, height);
-    animationService.reloadProject(projectService.getEngineJson());
-    saveCurrentProject();
+    const select = e.target as HTMLSelectElement;
+    const [width, height] = select.value.split('x').map(Number);
+    const resize = () => {
+      projectService.setCanvasSize(width, height);
+      canvasService.setCanvasSize(width, height);
+      animationService.reloadProject(projectService.getEngineJson());
+      saveCurrentProject();
+    };
+    const { cropped } = projectService.planCanvasResize(width, height);
+    if (!cropped.length) {
+      resize();
+      return;
+    }
+    select.value = `${canvasWidth}x${canvasHeight}`;
+    openTextModal({
+      title: t('settings.crop_title', { size: `${width} × ${height}` }),
+      message: t('settings.crop_message', { names: cropped.join(', ') }),
+      showCancel: true,
+      confirmLabel: t('settings.crop_confirm'),
+      onConfirm: resize,
+    });
   };
 
   const handleFpsChange = (e: Event) => {
@@ -561,6 +590,7 @@
       syncTimelinePlayhead(currentInt, projState.meta.total_frames, animState.isPlaying);
     }
     syncRig(projState, animState);
+    syncAnchor(animState);
   };
 
   let lastRigStamp = '';
@@ -591,6 +621,21 @@
     }
     setField(rigPanel, 'totalFrames', projState.meta.total_frames);
     setField(rigPanel, 'canPaste', projectService.hasCopiedPose());
+  };
+
+  let lastAnchorStamp = '';
+
+  /** Shows the anchor and, while its tool is active, what the export will be trimmed to. */
+  const syncAnchor = (animState: any): void => {
+    const anchor = projectService.getAnchor();
+    const bounds = isAnchorTool ? projectService.getClipBounds() : null;
+    canvasService.setAnchorOverlay(isAnchorTool && !animState.isPlaying ? { anchor, bounds } : null);
+    const trimmed = bounds ? `${bounds.right - bounds.left} × ${bounds.bottom - bounds.top}` : '';
+    const stamp = `${anchor.x},${anchor.y},${trimmed}`;
+    if (!anchorPanel?.data || stamp === lastAnchorStamp) return;
+    lastAnchorStamp = stamp;
+    anchorPanel.data.anchor = anchor;
+    anchorPanel.data.trimmed = trimmed;
   };
 
   /** Persists a rig change. The engine is only reloaded if the skeleton it reads changed. */
@@ -929,9 +974,15 @@
         }
       }
     },
-    onPoseToolChange: (active: boolean) => {
-      isPoseTool = active;
+    onToolChange: (tool: string, isPose: boolean) => {
+      isPoseTool = isPose;
+      isAnchorTool = tool === 'anchor';
       syncRig(projectService.getState(), animationService.getState());
+      syncAnchor(animationService.getState());
+    },
+    onSetAnchor: (point: { x: number; y: number }) => {
+      projectService.setAnchor(point.x, point.y);
+      afterRigChange();
     },
     onPoseStart: (tool: string, point: { x: number; y: number }): boolean => {
       const pixel = { x: Math.floor(point.x), y: Math.floor(point.y) };
@@ -1295,6 +1346,21 @@
   });
 
 
+  anchorPanel = AnchorPanelComponent.mount(root.querySelector('.anchor-wrapper'), {
+    t,
+    Icon,
+    anchor: projectService.getAnchor(),
+    trimmed: '',
+    onSetAnchor: ({ x, y }: { x: number; y: number }) => {
+      projectService.setAnchor(x, y);
+      afterRigChange();
+    },
+    onFeet: () => {
+      projectService.anchorToFeet(selectedFrameIndex);
+      afterRigChange();
+    },
+  });
+
   brushPanel = BrushPanelComponent.mount(root.querySelector('.brush-wrapper'), {
     t,
     Icon,
@@ -1514,6 +1580,7 @@
           </div>
           <div class="brush-wrapper"></div>
           <label class="paint-option"><input type="checkbox" class="shape-filled" />{{ t('canvas.filled') }}</label>
+          <div class="anchor-wrapper"></div>
           <div class="paint-actions selection-tools" role="group" :aria-label="t('canvas.selection')">
             <button type="button" class="btn-paint-tool" data-paint-tool="selection" aria-pressed="false" :title="t('canvas.selection')" :aria-label="t('canvas.selection')"><Icon name="scan" :size="16" /></button>
             <button type="button" class="btn-paint-tool" data-selection-action="copy" :title="t('canvas.copy')" :aria-label="t('canvas.copy')"><Icon name="copy" :size="16" /></button>

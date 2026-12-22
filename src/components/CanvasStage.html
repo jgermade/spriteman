@@ -15,7 +15,8 @@
   onStartMovePixel,
   onMovePixel,
   onZoomChange,
-  onPoseToolChange,
+  onToolChange,
+  onSetAnchor,
   onPoseStart,
   onPoseMove,
   onPoseEnd
@@ -25,7 +26,7 @@
 
   let curZoom = canvasService.getZoom();
   type PaintTool = 'pencil' | 'fill' | 'picker' | 'line' | 'rectangle' | 'circle' | 'triangle' | 'selection' | 'replace'
-    | 'joint' | 'rotate' | 'reach' | 'move-part';
+    | 'anchor' | 'joint' | 'rotate' | 'reach' | 'move-part';
   const POSE_TOOLS = ['joint', 'rotate', 'reach', 'move-part'];
   let activeTool: PaintTool = 'pencil';
 
@@ -274,6 +275,8 @@
         if (picked) onPickColor?.(picked);
       } else if (activeTool === 'replace') {
         onReplaceAt?.(pixel, color);
+      } else if (activeTool === 'anchor') {
+        onSetAnchor?.(point);
       } else if (activeTool === 'fill') {
         fillAt(pixel, color);
       } else if (activeTool === 'selection') {
@@ -501,6 +504,7 @@
     root.addEventListener(
       'touchstart',
       (e: TouchEvent) => {
+        if (isOnButton(e)) return;
         refreshViewRect();
         if (isPalm() || (e.changedTouches[0] as any)?.touchType === 'stylus') {
           e.preventDefault();
@@ -606,8 +610,10 @@
     const PEN_ERASER = 5;
     const pressureOf = (e: PointerEvent) => (e.pointerType === 'pen' ? e.pressure : null);
     root.addEventListener('mousedown', (e: MouseEvent) => e.preventDefault(), listen);
+    // Buttons float over the canvas; pressing one must not draw underneath.
+    const isOnButton = (e: Event) => !!(e.target as Element | null)?.closest?.('button');
     root.addEventListener('pointerdown', (e: PointerEvent) => {
-      if (e.pointerType === 'touch') return;
+      if (e.pointerType === 'touch' || isOnButton(e)) return;
       refreshViewRect();
       if (e.pointerType === 'pen') {
         isPenDown = true;
@@ -870,7 +876,7 @@
         shapeTrigger.setAttribute('aria-pressed', String(isShape));
       }
       closeShapeMenu();
-      onPoseToolChange?.(POSE_TOOLS.includes(tool));
+      onToolChange?.(tool, POSE_TOOLS.includes(tool));
       updateBrushCursor();
       updateCursor();
       requestPaint();

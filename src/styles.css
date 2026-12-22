@@ -8,6 +8,7 @@
 @import "./components/HierarchyTree.css";
 @import "./components/InspectorPanel.css";
 @import "./components/RigPanel.css";
+@import "./components/AnchorPanel.css";
 @import "./components/BrushPanel.css";
 @import "./components/ProjectModal.css";
 @import "./components/Modal.css";

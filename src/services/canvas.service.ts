@@ -57,6 +57,12 @@ const GRID_MIN_ZOOM = 4;
 
 const createBuffer = (): HTMLCanvasElement => document.createElement('canvas');
 
+export interface AnchorOverlay {
+  anchor: { x: number; y: number };
+  /** The part of the canvas the active clip is trimmed to on export. */
+  bounds: { left: number; top: number; right: number; bottom: number } | null;
+}
+
 const BRUSH_KEY = 'spritemotion.brush';
 
 const loadBrush = (): BrushSettings => {
@@ -88,6 +94,7 @@ class CanvasService {
   private activeReferenceEndpoint: 'start' | 'end' | null = null;
   private isSettingPivot: boolean = false;
   private rigOverlay: RigOverlay | null = null;
+  private anchorOverlay: AnchorOverlay | null = null;
   private brush: BrushSettings = loadBrush();
   /** Offsets of the brush shown under the pointer, or null for a single pixel. */
   private cursorShape: Array<{ x: number; y: number }> | null = null;
@@ -454,6 +461,40 @@ class CanvasService {
     };
   }
 
+  public setAnchorOverlay(overlay: AnchorOverlay | null): void {
+    if (JSON.stringify(overlay) === JSON.stringify(this.anchorOverlay)) return;
+    this.anchorOverlay = overlay;
+    this.notify();
+  }
+
+  private drawAnchorOverlay(ctx: CanvasRenderingContext2D, origin: { x: number; y: number }, { anchor, bounds }: AnchorOverlay): void {
+    ctx.save();
+    if (bounds) {
+      ctx.strokeStyle = '#7c3aed';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 4]);
+      ctx.strokeRect(origin.x + bounds.left * this.zoom, origin.y + bounds.top * this.zoom,
+        (bounds.right - bounds.left) * this.zoom, (bounds.bottom - bounds.top) * this.zoom);
+      ctx.setLineDash([]);
+    }
+    const x = origin.x + anchor.x * this.zoom;
+    const y = origin.y + anchor.y * this.zoom;
+    for (const [color, width] of [['#ffffff', 5], ['#dc2626', 2]] as const) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(x - 14, y);
+      ctx.lineTo(x + 14, y);
+      ctx.moveTo(x, y - 14);
+      ctx.lineTo(x, y + 14);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x, y, 6, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   /** Joints and bones shown while a pose tool is active. */
   public setRigOverlay(overlay: RigOverlay | null): void {
     if (!overlay && !this.rigOverlay) return;
@@ -577,6 +618,11 @@ class CanvasService {
       );
     } else if (this.pivot) {
       drawPivotGizmo(ctx, origin.x, origin.y, this.pivot.x, this.pivot.y, this.zoom, this.isSettingPivot);
+    }
+
+    if (this.anchorOverlay) {
+      this.drawAnchorOverlay(ctx, origin, this.anchorOverlay);
+      return;
     }
 
     if (this.rigOverlay) {

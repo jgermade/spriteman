@@ -4,13 +4,13 @@
   const Icon = _d(await import('./Icon.html'));
 
   let scope: 'frame' | 'animation' | 'project' = 'frame';
-  let format: 'svg' | 'spritemotion' | 'lottie' | 'ico' | 'ani' = 'svg';
+  let format: 'svg' | 'png' | 'spritemotion' | 'lottie' | 'ico' | 'ani' = 'svg';
   let isExporting = false;
 
   const formatsByScope: Record<string, string[]> = {
     frame: ['svg', 'ico'],
-    animation: ['svg', 'lottie', 'ani'],
-    project: ['spritemotion'],
+    animation: ['svg', 'png', 'lottie', 'ani'],
+    project: ['spritemotion', 'png'],
   };
 
   const chooseScope = (next: 'frame' | 'animation' | 'project') => {
@@ -18,7 +18,7 @@
     if (!formatsByScope[next].includes(format)) format = formatsByScope[next][0] as any;
   };
 
-  const chooseFormat = (next: 'svg' | 'spritemotion' | 'lottie' | 'ico' | 'ani') => {
+  const chooseFormat = (next: 'svg' | 'png' | 'spritemotion' | 'lottie' | 'ico' | 'ani') => {
     if (formatsByScope[scope].includes(next)) format = next;
   };
 
@@ -81,6 +81,11 @@
         @click="chooseFormat('spritemotion')">
         <Icon name="archive" :size="18" />
         <strong>Spritemotion</strong><span>.json</span>
+      </button>
+      <button :if="formatEnabled('png')" type="button" class="export-format" :class="{ active: format === 'png' }"
+        @click="chooseFormat('png')">
+        <Icon name="image" :size="18" />
+        <strong>PNG + JSON</strong><span>{{ t('export.png_hint') }}</span>
       </button>
       <button :if="formatEnabled('lottie')" type="button" class="export-format" :class="{ active: format === 'lottie' }"
         @click="chooseFormat('lottie')">

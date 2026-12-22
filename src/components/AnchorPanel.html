@@ -1,0 +1,17 @@
+<script :setup="{ t, Icon, anchor, trimmed, onSetAnchor, onFeet }" type="text/typescript">
+  const commit = (e: Event, axis: string) => {
+    const value = parseInt((e.target as HTMLInputElement).value, 10);
+    if (Number.isFinite(value)) onSetAnchor?.({ ...anchor, [axis]: value });
+  };
+</script>
+
+<div class="anchor-panel" role="group" :aria-label="t('anchor.title')">
+  <span class="rig-label">{{ t('anchor.title') }}</span>
+  <div class="anchor-row">
+    <button type="button" class="btn-paint-tool" data-paint-tool="anchor" aria-pressed="false" :title="t('anchor.tool')" :aria-label="t('anchor.tool')"><Icon name="anchor" :size="16" /></button>
+    <label class="rig-field">X<input type="number" data-anchor="x" :value="String(anchor?.x ?? 0)" @change="commit($event, 'x')" /></label>
+    <label class="rig-field">Y<input type="number" data-anchor="y" :value="String(anchor?.y ?? 0)" @change="commit($event, 'y')" /></label>
+    <button type="button" class="rig-button" data-anchor="feet" :title="t('anchor.feet_title')" @click="onFeet?.()">{{ t('anchor.feet') }}</button>
+  </div>
+  <p :if="trimmed" class="rig-hint" data-anchor="trimmed">{{ t('anchor.trimmed', { size: trimmed }) }}</p>
+</div>

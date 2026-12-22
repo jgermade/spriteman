@@ -62,6 +62,13 @@ brush:
   pressure_density: Pressure changes density
   pressure_title: "With a pen tablet: the chosen size is the one reached at full pressure"
 
+anchor:
+  title: Anchor
+  tool: "Place the anchor: click the point it stands on"
+  feet: To feet
+  feet_title: "Place the anchor where the drawing of this frame stands"
+  trimmed: "This animation is exported at {size} px."
+
 timeline:
   play: Play
   pause: Pause
@@ -192,6 +199,9 @@ palette:
   eraser_title: "Eraser — removes pixels\n• Left click: left color\n• Right click: right color"
 
 settings:
+  crop_title: "Reduce the canvas to {size}?"
+  crop_message: "Part of these will be left out: {names}. What is cropped is lost when saving; you can undo it before closing the project."
+  crop_confirm: Crop
   title: "Sprite & Speed Settings"
   canvas_size: "Canvas Size (px):"
   fps: "Animation Speed (FPS):"
@@ -265,6 +275,7 @@ export:
   scope_project_hint: Layers, clips, and editable data
   format_title: Format
   svg_hint: Pixel-perfect vector
+  png_hint: Sheets for games (.zip)
   ico_hint: Windows icon
   ani_hint: Windows animated cursor
   download: Download
@@ -276,5 +287,7 @@ export:
   summary_animation_svg: Exports the active animation as a self-contained continuously looping SVG.
   summary_animation_lottie: Exports the active animation as LottieFiles-compatible shapes.
   summary_animation_ani: Exports the active animation as a Windows ANI cursor with per-frame timing.
+  summary_animation_png: Exports the active animation as a trimmed PNG sheet, with its frame size and anchor in a JSON file.
+  summary_project_png: Exports one PNG sheet per animation, each trimmed to its own size, and a JSON file with sizes and anchors.
   summary_project_spritemotion: Exports the complete editable project in Spritemotion JSON format.
   save_failed: The project could not be saved.

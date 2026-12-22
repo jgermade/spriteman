@@ -23,6 +23,7 @@ import {
   unbakeEdit,
   worldMatrix,
 } from '../helpers/rig.helper';
+import { feetPoint, pixelBounds, resizeShift, shiftPixels } from '../helpers/bounds.helper';
 import { parseColors } from '../helpers/palette.helper';
 /**
  * Project document state management service.
@@ -34,6 +35,11 @@ export interface ProjectMeta {
   total_frames: number;
   canvas_width: number;
   canvas_height: number;
+  /**
+   * The point a game places the character by, in canvas coordinates (pixel edges). Shared
+   * by every clip. Bottom centre when absent.
+   */
+  anchor?: { x: number; y: number };
 }
 
 const blendPixelColor = (background: string | undefined, foreground: string, opacity: number): string => {
@@ -586,6 +592,10 @@ class ProjectService {
           canvas_width: parsed.meta.canvas_width ?? 64,
           canvas_height: parsed.meta.canvas_height ?? 64,
         };
+        const { anchor } = parsed.meta;
+        if (Number.isFinite(anchor?.x) && Number.isFinite(anchor?.y)) {
+          this.state.meta.anchor = { x: anchor.x, y: anchor.y };
+        }
       }
 
       // Read the clips before touching the layers: a v1 migration recovers artwork from
@@ -744,12 +754,122 @@ class ProjectService {
     this.notify();
   }
 
-  public setCanvasSize(width: number, height: number): void {
+  public getAnchor(): { x: number; y: number } {
+    const { anchor, canvas_width: width, canvas_height: height } = this.state.meta;
+    return anchor ? { ...anchor } : { x: Math.round(width / 2), y: height };
+  }
+
+  public setAnchor(x: number, y: number): void {
+    const { canvas_width: width, canvas_height: height } = this.state.meta;
+    const next = { x: Math.max(0, Math.min(width, Math.round(x))), y: Math.max(0, Math.min(height, Math.round(y))) };
+    const current = this.getAnchor();
+    if (next.x === current.x && next.y === current.y) return;
     this.pushUndoSnapshot();
-    this.state.meta.canvas_width = width;
-    this.state.meta.canvas_height = height;
+    this.state.meta.anchor = next;
     this.updateJson();
     this.notify();
+  }
+
+  /** Puts the anchor where the figure stands in the given frame. */
+  public anchorToFeet(frame: number): void {
+    const feet = feetPoint(this.getFrameComposite(frame));
+    if (feet) this.setAnchor(feet.x, feet.y);
+  }
+
+  /** The box the active clip needs, which is what its export is trimmed to. */
+  public getClipBounds() {
+    return pixelBounds(Object.values($toRaw(this.state.frame_pixels) as Record<number, PixelMap>));
+  }
+
+  /**
+   * How the artwork would move in a canvas of another size, and the names of the clips or
+   * sprites that would lose pixels.
+   */
+  public planCanvasResize(width: number, height: number): { dx: number; dy: number; cropped: string[] } {
+    this.refreshAllClips();
+    const art = new Map<string, PixelMap[]>();
+    for (const clip of this.state.animations) {
+      art.set(clip.name, Object.values(clip.cels || {}).flatMap((frames) => Object.values($toRaw(frames) as Record<number, PixelMap>)));
+    }
+    for (const layer of this.state.layers) {
+      if (layer.rig) art.set(`${layer.name}\u0000`, layer.rig.drawings.map((drawing) => $toRaw(drawing) as PixelMap));
+    }
+    const anchor = this.getAnchor();
+    const { canvas_width: oldWidth, canvas_height: oldHeight } = this.state.meta;
+    const all = pixelBounds([...art.values()].flat());
+    const dx = resizeShift(anchor.x, oldWidth, width, all?.left ?? 0, all?.right ?? 0);
+    const dy = resizeShift(anchor.y, oldHeight, height, all?.top ?? 0, all?.bottom ?? 0);
+    const cropped = [...art].filter(([, maps]) => {
+      const box = pixelBounds(maps);
+      return box && (box.left + dx < 0 || box.top + dy < 0 || box.right + dx > width || box.bottom + dy > height);
+    }).map(([name]) => name.replace('\u0000', ''));
+    return { dx, dy, cropped: [...new Set(cropped)] };
+  }
+
+  /** Resizes the canvas around the anchor, moving the artwork of every clip with it. */
+  public setCanvasSize(width: number, height: number): void {
+    this.pushUndoSnapshot();
+    const { dx, dy } = this.planCanvasResize(width, height);
+    const anchor = this.getAnchor();
+    const move = <T extends { x: number; y: number }>(point: T): T => ({ ...point, x: point.x + dx, y: point.y + dy });
+    const shift = (map: PixelMap) => shiftPixels($toRaw(map) as PixelMap, dx, dy, width, height);
+
+    for (const clip of this.state.animations) {
+      for (const frames of Object.values(clip.cels || {})) {
+        for (const frame of Object.keys(frames)) frames[Number(frame)] = shift(frames[Number(frame)]);
+      }
+      for (const [layerId, groups] of Object.entries(clip.layer_groups || {})) {
+        clip.layer_groups![layerId] = groups.map((group) => ({
+          ...group,
+          pivot: group.pivot && move(group.pivot),
+          reference_points: group.reference_points?.map((ref) => ({ ...ref, start: move(ref.start), end: move(ref.end) })),
+        }));
+      }
+    }
+    for (const layer of this.state.layers) {
+      if (layer.rig) layer.rig = { ...layer.rig, joint: move(layer.rig.joint), drawings: layer.rig.drawings.map(shift) };
+      if (layer.pivot) {
+        layer.pivot = move(layer.pivot);
+        if (layer.default_transform?.pivot) layer.default_transform.pivot = { ...layer.pivot };
+      }
+      // Attached layers are placed relative to their parent, which already moves.
+      if (layer.parent_id && layer.relative_to_parent !== false) continue;
+      if (layer.default_transform) layer.default_transform = move(layer.default_transform);
+      layer.tracks?.position?.forEach((key) => { key.value = [key.value[0] + dx, key.value[1] + dy]; });
+    }
+
+    this.state.meta.canvas_width = width;
+    this.state.meta.canvas_height = height;
+    this.state.meta.anchor = move(anchor);
+    this.loadClip(this.state.animations.find((clip) => clip.id === this.state.activeAnimationId)!);
+    this.updateJson();
+    this.notify();
+  }
+
+  private loadClip(clip: AnimationClipData): void {
+    this.state.activeAnimationId = clip.id;
+    this.state.meta.total_frames = clip.total_frames;
+    this.state.meta.fps = clip.fps;
+    this.state.frame_pixels = {};
+    this.adoptClipCels(clip);
+  }
+
+  /**
+   * Brings the stored cels of every clip up to date. Sprites are shared, so editing one
+   * leaves the clips that are not open with cels baked from the previous artwork.
+   */
+  public refreshAllClips(): void {
+    this.syncActiveAnimation();
+    if (!this.state.layers.some((layer) => layer.rig)) return;
+    const active = this.state.animations.find((clip) => clip.id === this.state.activeAnimationId);
+    if (!active) return;
+    for (const clip of this.state.animations) {
+      if (clip === active) continue;
+      this.loadClip(clip);
+      this.syncActiveAnimation();
+    }
+    this.loadClip(active);
+    this.updateJson();
   }
 
   public setFps(fps: number): void {
@@ -2601,12 +2721,7 @@ class ProjectService {
     const target = this.state.animations.find((a) => a.id === animId);
     if (!target) return;
 
-    this.state.activeAnimationId = animId;
-    this.state.meta.total_frames = target.total_frames;
-    this.state.meta.fps = target.fps;
-    this.state.frame_pixels = {};
-    this.adoptClipCels(target);
-
+    this.loadClip(target);
     this.updateJson();
     this.notify();
   }

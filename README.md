@@ -55,3 +55,14 @@ References, all CC0:
 - The eraser end of the pen erases with any tool selected. The side button paints with the
   right colour. `[` and `]` change the brush size, so they can be assigned to tablet keys.
 - While the pen is in use, touches are ignored, so the hand can rest on the screen.
+
+## Animations of different sizes
+
+All the animations of a project share one canvas, as large as the biggest one needs. The
+**anchor** is the point the character stands on: click it on the canvas or use *To feet*.
+
+*Export > PNG + JSON* writes one sheet per animation, trimmed to its own size. To place a
+frame, draw it at `position - anchor`; the character then stays still between animations.
+`columns`, `frame_width` and `frame_height` locate frame `i` on its sheet.
+
+Changing the canvas size moves the artwork with the anchor, and asks before cropping it.
