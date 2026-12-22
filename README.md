@@ -56,6 +56,13 @@ References, all CC0:
   right colour. `[` and `]` change the brush size, so they can be assigned to tablet keys.
 - While the pen is in use, touches are ignored, so the hand can rest on the screen.
 
+### The animated logo
+
+![The logo animated in the editor](examples/logo.gif)
+
+`scripts/ui-logo.mjs` draws the icon as 11 sprites and animates it through the UI: idle,
+intro, jacks, wheel and wave (`examples/logo.spritemotion.json`).
+
 ## Animations of different sizes
 
 All the animations of a project share one canvas, as large as the biggest one needs. The
