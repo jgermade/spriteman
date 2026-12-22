@@ -60,6 +60,12 @@ References, all CC0:
 
 ### The animated logo
 
+![Original attack and the in-betweened one](examples/hero.gif)
+
+`scripts/ui-hero.mjs` generates in-betweens: it traces the 6 frames of a CC0 attack by
+[ansimuz](https://opengameart.org/content/gothicvania-patreons-collection) as separate sprites
+and lets the editor fill the movement up to 21 frames (`examples/hero.spritemotion.json`).
+
 ![The logo animated in the editor](examples/logo.gif)
 
 `scripts/ui-logo.mjs` draws the icon as 11 sprites and animates it through the UI: idle,

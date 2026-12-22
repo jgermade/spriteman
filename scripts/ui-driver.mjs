@@ -147,8 +147,13 @@ export class EditorDriver {
   }
 
   async drag(points, button = 'left') {
+    // Only the corners matter: the editor joins the points of a gesture with straight lines.
+    const corners = points.filter(([x, y], i) => {
+      const [from, to] = [points[i - 1], points[i + 1]];
+      return !from || !to || x - from[0] !== to[0] - x || y - from[1] !== to[1] - y;
+    });
     const path = [];
-    for (const point of points) path.push(await this.screen(point));
+    for (const point of corners) path.push(await this.screen(point));
     await this.page.mouse.move(path[0].x, path[0].y);
     await this.page.mouse.down({ button });
     for (const { x, y } of path.slice(1)) await this.page.mouse.move(x, y);
@@ -203,7 +208,10 @@ export class EditorDriver {
       }
       const inner = new Set(inside.map(String));
       for (const edge of patches(patch.filter((c) => !inner.has(String(c))), true)) await this.stroke(colors[base], scribble(edge).map(place));
-      for (const area of patches(inside, false)) {
+      // A flood stops where the colour below changes, so each old colour is flooded apart.
+      const below = [...new Set(inside.map(([x, y]) => at(from, x, y)))];
+      const areas = below.flatMap((old) => patches(inside.filter(([x, y]) => at(from, x, y) === old), false));
+      for (const area of areas) {
         await this.useTool('fill');
         const [x, y] = place(area[0]);
         await this.drag([[x + 0.5, y + 0.5]]);
