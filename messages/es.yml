@@ -195,7 +195,7 @@ rig:
   trail: Dejar estela
   trail_title: "El sprite y lo que cuelga de él dejan atrás su silueta, en una capa propia. Si lo repites desde el mismo fotograma, se rehace"
   trail_shape: Estela
-  trail_shape_title: "Siluetas, para carreras y saltos; arco, para lo que oscila: una espada, una cola, una pierna"
+  trail_shape_title: "Siluetas, para carreras y saltos; arco, para lo que oscila: una espada, una pierna o la punta de una cola, elegida en vez de la cola entera"
   trail_silhouettes: Siluetas
   trail_arc: Arco del movimiento
   trail_none: Necesita un dibujo en este fotograma y otro fotograma después
@@ -208,6 +208,8 @@ rig:
   sway_title: "El sprite se arrastra tras el movimiento: pelo, capas, bufandas"
   keep_size: Mantener su tamaño
   keep_size_title: "Gira y se voltea con el sprite del que cuelga, pero no se estrecha ni se aplasta con él: una cabeza en un cuerpo que se da la vuelta"
+  keep_angle: Mantener su ángulo
+  keep_angle_title: "Va con el sprite del que cuelga sin girar con él: un pie que sigue plano. Al alcanzar con él se doblan los dos sprites de encima"
   bend: Invertir codo o rodilla
   bend_title: Cambia el lado hacia el que se dobla la extremidad al usar Alcanzar
   keys: Claves de pose

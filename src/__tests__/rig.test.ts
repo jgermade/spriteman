@@ -279,6 +279,54 @@ describe('rig editing', () => {
     expect(side()).toBeLessThan(0);
   });
 
+  it('keeps a foot flat while the limb above reaches with it', () => {
+    const [thigh, shin, foot] = ['thigh_l', 'shin_l', 'foot_l'].map((name) => projectService.addLayer(name));
+    projectService.setPixels(0, points(block(15, 5, 15, 11)), '#00ff00', thigh);
+    projectService.setPixels(0, points(block(15, 12, 15, 18)), '#00ff00', shin);
+    projectService.setPixels(0, points(block(15, 19, 20, 20)), '#00ff00', foot);
+    for (const [part, parent, y] of [[thigh, body, 5], [shin, thigh, 12], [foot, shin, 19]] as const) {
+      projectService.placeJoint(part, 0, { x: 15, y });
+      projectService.setLayerParent(part, parent);
+    }
+    const layer = (id: string) => projectService.state.layers.find((l) => l.id === id)!;
+    const cells = () => Object.keys(projectService.getLayerFramePixels(foot, 0)!).sort();
+    const moved = (dx: number, dy: number) => Object.keys(block(15 + dx, 19 + dy, 20 + dx, 20 + dy)).sort();
+    projectService.setRigOptions(foot, { keepAngle: true });
+    expect(cells()).toEqual(moved(0, 0));
+
+    // By any place of it, the foot goes as far as the pointer.
+    for (const grabbed of [{ x: 15.5, y: 20.5 }, { x: 20.5, y: 19.5 }]) {
+      projectService.beginPoseEdit(foot, 0, 'reach', grabbed);
+      projectService.updatePoseEdit({ x: grabbed.x + 4, y: grabbed.y - 3 });
+      projectService.finishPoseEdit();
+      expect(cells()).toEqual(moved(4, -3));
+      expect(layer(foot).poses).toEqual([]);
+      expect(Math.abs(layer(shin).poses![0].rotation)).toBeGreaterThan(5);
+      projectService.undo();
+      expect(cells()).toEqual(moved(0, 0));
+    }
+    // The knee it bends is the one of the shin.
+    projectService.state.selectedLayerId = foot;
+    const { bend } = projectService.getRigView(0);
+    projectService.setRigOptions(foot, { bend: bend === 1 ? -1 : 1 });
+    expect(projectService.getRigView(0).bend).toBe(-bend);
+    expect(layer(shin).rig!.bend).toBe(-bend);
+    projectService.setPose(thigh, 0, { rotation: 40 });
+    expect(cells()).toHaveLength(12);
+    projectService.setProjectJson(projectService.getRawJson());
+    expect(cells()).toHaveLength(12);
+    // It still turns by itself, and to the other side with the body.
+    projectService.setPose(foot, 0, { rotation: 90 });
+    const width = () => new Set(points(projectService.getLayerFramePixels(foot, 0)!).map(({ x }) => x)).size;
+    expect(width()).toBe(2);
+    projectService.setPose(foot, 0, { rotation: 0 });
+    projectService.setPose(thigh, 0, { rotation: 0 });
+    projectService.setPose(body, 0, { scale_x: -1 });
+    const joint = projectService.getRigView(0).joints.find((j) => j.id === foot)!;
+    const xs = points(projectService.getLayerFramePixels(foot, 0)!).map(({ x }) => x);
+    expect(joint.x - Math.min(...xs)).toBeGreaterThan(Math.max(...xs) - joint.x);
+  });
+
   it('bends a limb to the side it is drawn with, unless told otherwise', () => {
     const limb = (knee: number) => {
       const [upper, lower] = ['thigh', 'shin'].map((name) => projectService.addLayer(`${name}_${knee}`));

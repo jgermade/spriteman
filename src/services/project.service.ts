@@ -28,6 +28,8 @@ import {
   jointCentre,
   limbBend,
   limbTip,
+  reachByChain,
+  reachChain,
   solveReach,
   SwayTable,
   unbakeEdit,
@@ -201,6 +203,7 @@ export interface RigView {
   canTrail: boolean;
   sway: number;
   keepSize: boolean;
+  keepAngle: boolean;
   bend: 1 | -1;
   /** Name of the part on the other side, when there is one. */
   opposite: string | null;
@@ -2439,11 +2442,19 @@ class ProjectService {
     this.finishRigChange();
   }
 
-  public setRigOptions(layerId: string, options: { sway?: number; bend?: 1 | -1; keepSize?: boolean }): void {
+  public setRigOptions(layerId: string, options: { sway?: number; bend?: 1 | -1; keepSize?: boolean; keepAngle?: boolean }): void {
     const layer = this.state.layers.find((l) => l.id === layerId);
     if (!layer?.rig) return;
     this.pushUndoSnapshot();
-    layer.rig = { ...layer.rig, ...options };
+    const { bend, ...own } = options;
+    layer.rig = { ...layer.rig, ...own };
+    if (bend) {
+      // On a foot that keeps its angle, the knee is the one of its shin.
+      const context = this.rigContext();
+      const lower = reachChain(context, context.layers.find((l) => l.id === layerId)!)?.lower.id ?? layerId;
+      const bent = this.state.layers.find((l) => l.id === lower)!;
+      bent.rig = { ...bent.rig!, bend };
+    }
     this.finishRigChange();
   }
 
@@ -2576,7 +2587,9 @@ class ProjectService {
     }
     for (const { id, grabbed, target } of holds) {
       const context = this.rigContext();
-      const bend = currentBend(context, context.layers.find((l) => l.id === id)!, frame, grabbed);
+      const limb = reachByChain(context, context.layers.find((l) => l.id === id)!, frame, grabbed, target);
+      if (!limb) continue;
+      const bend = currentBend(context, limb.lower, frame, limb.grabbed);
       this.reachFor(id, frame, grabbed, target, bend);
     }
     this.finishRigChange();
@@ -2595,12 +2608,12 @@ class ProjectService {
     });
     return context.layers.flatMap((layer) => {
       const opposite = this.oppositePart(layer as LayerData);
-      const upper = rigParent(context, layer);
       const other = context.layers.find((l) => l.id === opposite?.id);
-      const otherUpper = other && rigParent(context, other);
       // The same chains that Reach can move, one on each side.
-      if (!layer.rig || !other?.rig || !upper || !otherUpper || upper === otherUpper) return [];
-      if (!rigParent(context, upper) || !rigParent(context, otherUpper)) return [];
+      const [chain, otherChain] = [reachChain(context, layer), other && reachChain(context, other)];
+      if (!layer.rig || !other?.rig || !chain || !otherChain || chain.upper === otherChain.upper) return [];
+      // A foot that keeps its angle is what its limb has to take somewhere, not the shin.
+      if ([layer, other].some((part) => context.layers.some((l) => l.rig?.keepAngle && reachChain(context, l)?.lower === part))) return [];
       const tip = limbTip(layer.rig, this.poseClipboard?.get(layer.id)?.drawing ?? 0);
       const { joint } = layer.rig;
       return [{
@@ -2617,10 +2630,12 @@ class ProjectService {
    */
   private reachFor(layerId: string, frame: number, grabbed: Point, target: Point, bend?: 1 | -1): void {
     const context = this.rigContext();
-    const raw = context.layers.find((l) => l.id === layerId)!;
-    const layer = this.state.layers.find((l) => l.id === layerId)!;
+    const asked = reachByChain(context, context.layers.find((l) => l.id === layerId)!, frame, grabbed, target);
+    if (!asked) return;
+    const raw = asked.lower;
+    const layer = this.state.layers.find((l) => l.id === raw.id)!;
     const upper = this.state.layers.find((l) => l.id === layer.parent_id);
-    const turn = solveReach(context, bend ? { ...raw, rig: { ...raw.rig!, bend } } : raw, frame, grabbed, target);
+    const turn = solveReach(context, bend ? { ...raw, rig: { ...raw.rig!, bend } } : raw, frame, asked.grabbed, asked.target);
     if (!turn || !upper) return;
     // Tenths of a degree: whole degrees make a planted foot tremble.
     const round = (angle: number) => Math.round(angle * 10) / 10;
@@ -2906,12 +2921,10 @@ class ProjectService {
     const context = this.rigContext();
     const layer = context.layers.find((l) => l.id === layerId);
     if (!layer?.rig) return false;
-    const parent = tool === 'reach' ? rigParent(context, layer) : undefined;
-    // Only a real two-bone chain can reach; a part hanging from the body just turns.
-    const chained = !!parent && !!rigParent(context, parent);
+    const chain = tool === 'reach' ? reachChain(context, layer) : null;
     const inverse = invert(worldMatrix(context, layer, frame));
     if (!inverse) return false;
-    const posed = chained ? [layer.id, parent!.id] : [layer.id];
+    const posed = chain ? [chain.lower.id, chain.upper.id] : [layer.id];
     const mirrored = this.symmetric
       ? posed.flatMap((id) => this.oppositePart(this.state.layers.find((l) => l.id === id)!)?.id ?? [])
       : [];
@@ -2919,7 +2932,7 @@ class ProjectService {
     this.poseEdit = {
       layerId,
       frame,
-      tool: tool === 'reach' && !chained ? 'rotate' : tool,
+      tool: tool === 'reach' && !chain ? 'rotate' : tool,
       start,
       last: start,
       grabbed: applyMatrix(inverse, start),
@@ -3066,7 +3079,8 @@ class ProjectService {
         && [...rigSubtree(context.layers, layer.id)].some((id) => Object.keys(this.getLayerFramePixels(id, frame) || {}).length > 0),
       sway: layer?.rig?.sway ?? 0,
       keepSize: !!layer?.rig?.keepSize,
-      bend: layer ? limbBend(context, layer) : 1,
+      keepAngle: !!layer?.rig?.keepAngle,
+      bend: layer ? limbBend(context, reachChain(context, layer)?.lower ?? layer) : 1,
       opposite: (layer && this.oppositePart(layer)?.name) ?? null,
       symmetric: this.symmetric,
       loop: this.isLooping(),
@@ -3431,6 +3445,7 @@ class ProjectService {
       ...(Math.abs(rig.bend) === 1 && { bend: rig.bend }),
       sway: Math.max(0, Math.min(1, rig.sway ?? 0)),
       ...(rig.keepSize === true && { keepSize: true }),
+      ...(rig.keepAngle === true && { keepAngle: true }),
     };
   }
 

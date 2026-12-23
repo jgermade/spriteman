@@ -103,6 +103,8 @@
     </label>
     <label class="paint-option" :title="t('rig.keep_size_title')"><input type="checkbox" data-rig="keep-size" :checked="!!view?.keepSize"
         :disabled="!view?.parentId" @change="onSetOptions?.({ keepSize: $event.target.checked })" />{{ t('rig.keep_size') }}</label>
+    <label class="paint-option" :title="t('rig.keep_angle_title')"><input type="checkbox" data-rig="keep-angle" :checked="!!view?.keepAngle"
+        :disabled="!view?.parentId" @change="onSetOptions?.({ keepAngle: $event.target.checked })" />{{ t('rig.keep_angle') }}</label>
     <button type="button" class="rig-button" data-rig="bend" :title="t('rig.bend_title')" @click="onSetOptions?.({ bend: view?.bend === -1 ? 1 : -1 })">{{ t('rig.bend') }}</button>
   </div>
 

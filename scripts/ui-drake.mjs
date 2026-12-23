@@ -53,10 +53,8 @@ const toRows = (cells) => {
 const spike = (x, y) => [x, y, '.s..', 'sss.', 'ssss'];
 
 const leg = (x, back, tone) => limb([x, 42, back ? 5.2 : 4.2], [x + (back ? 3 : -2), 50, 2.6], tone);
-const foot = (x, back, tone) => over(
-  limb([x + (back ? 3 : -2), 50, 2.4], [x - (back ? 1 : 0), 57, 2], tone),
-  limb([x - (back ? 1 : 0), 58, 1.8], [x + 4, 58.6, 1.5], tone), [x + 4, 59, 'w.w'],
-);
+const shin = (x, back, tone) => limb([x + (back ? 3 : -2), 50, 2.4], [x - (back ? 1 : 0), 57, 2], tone);
+const foot = (x, back, tone) => over(limb([x - (back ? 1 : 0), 58, 1.8], [x + 4, 58.6, 1.5], tone), [x + 4, 59, 'w.w']);
 
 // Back to front: name, drawing, joint and parent.
 const PARTS = [
@@ -70,13 +68,15 @@ const PARTS = [
   ['neck', over(limb([72, 34, 6.2], [84, 23, 4.2]), limb([78, 36, 1.4], [87, 26, 1.2], ['c', 'c', 'c']), spike(73, 23)), [74, 35], 'body'],
   ['head', over(limb([87, 21, 5], [99, 23.5, 2.8]), [80, 13, 's.....', 'ss....', '.sss..', '..ssss', '...sss'], [90, 18, 'yyy', 'yky', '.k.'], [100, 21, 'k'], [92, 26, 'w..w..w']), [84, 23], 'neck'],
   ['leg_back_near', leg(47, true), [47, 42], 'hips'],
-  ['foot_back_near', foot(47, true), [50, 50], 'leg_back_near'],
+  ['foot_back_near', foot(47, true), [46, 57], 'shin_back_near'],
+  ['shin_back_near', shin(47, true), [50, 50], 'leg_back_near'],
   ['leg_front_near', leg(69, false), [69, 42], 'body'],
-  ['foot_front_near', foot(69, false), [67, 50], 'leg_front_near'],
+  ['foot_front_near', foot(69, false), [69, 57], 'shin_front_near'],
+  ['shin_front_near', shin(69, false), [67, 50], 'leg_front_near'],
 ];
 /** The far legs are copies of the near ones. */
 const FAR = { dx: 6, dy: 0, darken: 30 };
-/** The end of each foot, which is what gets grabbed: the claws in front and the heel behind. */
+/** The end of each foot, which is what gets grabbed. */
 const FEET = Object.fromEntries(PARTS.filter(([name]) => name.startsWith('foot')).map(([name, cells, joint]) => {
   const far = ([x, y]) => Math.hypot(x - joint[0], y - joint[1]);
   const [x, y] = [...cells.keys()].map((key) => key.split(',').map(Number)).sort((a, b) => far(b) - far(a))[0];
@@ -150,6 +150,11 @@ await phase(`drawing ${PARTS.length} sprites`, async () => {
 await phase('rigging', async () => {
   for (const [name, , joint, parent] of PARTS) await ui.placeJoint(name, joint, parent);
   await ui.placeJoint('fire', [100, 26], 'head');
+  // The feet stay flat whatever the leg does.
+  for (const name of ['foot_back_near', 'foot_front_near']) {
+    await ui.selectLayer(name);
+    await ui.button('keep-angle');
+  }
   for (const [name, amount] of [['tail_2', 30], ['tail_3', 45], ['tail_4', 60]]) await ui.sway(name, amount);
 });
 
@@ -219,7 +224,7 @@ await phase('tail slam (12 frames)', async () => {
   await ui.goTo(8);
   await ui.button('key-all');
   await ui.goTo(4);
-  await ui.trail('tail_1', { count: 2, length: 2, newest: COLORS.w, oldest: COLORS.l, shape: 'arc' });
+  await ui.trail('tail_4', { count: 2, length: 2, newest: COLORS.w, oldest: COLORS.l, shape: 'arc' });
 });
 
 await phase('fire (14 frames)', async () => {

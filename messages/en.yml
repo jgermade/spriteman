@@ -195,7 +195,7 @@ rig:
   trail: Leave a trail
   trail_title: "This sprite and whatever hangs from it leave their silhouette behind, on a layer of its own. Again from the same frame, it is redone"
   trail_shape: Trail
-  trail_shape_title: "Silhouettes, for dashes and jumps; an arc, for whatever swings: a sword, a tail, a leg"
+  trail_shape_title: "Silhouettes, for dashes and jumps; an arc, for whatever swings: a sword, a leg, or the tip of a tail, chosen instead of the whole tail"
   trail_silhouettes: Silhouettes
   trail_arc: Arc of the swing
   trail_none: Needs a drawing on this frame and another frame after it
@@ -208,6 +208,8 @@ rig:
   sway_title: "The sprite trails behind the motion: hair, capes, scarves"
   keep_size: Keep its size
   keep_size_title: "It turns and flips with the sprite it hangs from, but is not narrowed or squashed with it: a head on a body that turns round"
+  keep_angle: Keep its angle
+  keep_angle_title: "It goes with the sprite it hangs from without turning with it: a foot that stays flat. Reach on it bends the two sprites above"
   bend: Flip elbow or knee
   bend_title: Change the side the limb bends towards when using Reach
   keys: Pose keys

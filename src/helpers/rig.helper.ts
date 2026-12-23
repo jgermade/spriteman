@@ -43,6 +43,8 @@ export interface LayerRig {
   sway?: number;
   /** Follows its parent, turns and flips included, without being narrowed or squashed by it. */
   keepSize?: boolean;
+  /** Goes where its parent takes it without turning with it: a foot that stays flat. */
+  keepAngle?: boolean;
 }
 
 /** The parts of a layer the solver needs. */
@@ -229,6 +231,15 @@ function withoutScale(m: Matrix, anchor: Point): Matrix {
   return [a, b, c, d, to.x - a * anchor.x - c * anchor.y, to.y - b * anchor.x - d * anchor.y];
 }
 
+/** The same place for `at` and the same size and side, without the turn. */
+function withoutTurn(matrix: Matrix, at: Point): Matrix {
+  const width = Math.hypot(matrix[0], matrix[1]);
+  const height = Math.abs(matrix[0] * matrix[3] - matrix[1] * matrix[2]) / (width || 1);
+  const across = width * orientation(matrix);
+  const place = applyMatrix(matrix, at);
+  return [across, 0, 0, height, place.x - across * at.x, place.y - height * at.y];
+}
+
 export function worldMatrix(context: RigContext, layer: RigLayer, frame: number, depth = 0): Matrix {
   if (!layer.rig) return IDENTITY;
   const pose = samplePose(layer.poses, frame, context.total, context.loop);
@@ -236,9 +247,10 @@ export function worldMatrix(context: RigContext, layer: RigLayer, frame: number,
   const parent = depth < 64 ? rigParent(context, layer) : undefined;
   if (!parent) return local;
   const carried = worldMatrix(context, parent, frame, depth + 1);
-  if (!layer.rig.keepSize) return multiply(carried, local);
   const joint = jointCentre(layer.rig);
-  return multiply(withoutScale(carried, { x: joint.x + pose.x, y: joint.y + pose.y }), local);
+  const held = { x: joint.x + pose.x, y: joint.y + pose.y };
+  const sized = layer.rig.keepSize ? withoutScale(carried, held) : carried;
+  return multiply(layer.rig.keepAngle ? withoutTurn(sized, held) : sized, local);
 }
 
 const parentMatrix = (context: RigContext, layer: RigLayer, frame: number): Matrix => {
@@ -403,6 +415,34 @@ export function limbBend(context: RigContext, layer: RigLayer): 1 | -1 {
   const side = (end.y - root.y) * (middle.x - root.x) - (end.x - root.x) * (middle.y - root.y);
   // Off the straight line by more than a tenth of the length.
   return side < -0.1 * ((end.x - root.x) ** 2 + (end.y - root.y) ** 2) ? -1 : 1;
+}
+
+/**
+ * The two bones that move when a part is taken somewhere: the part and the one it hangs from,
+ * or the two above it if it keeps its angle, as a foot does. Null unless they hang from a third
+ * one: a part that hangs from the body just turns.
+ */
+export function reachChain(context: RigContext, layer: RigLayer): { lower: RigLayer; upper: RigLayer } | null {
+  const lower = layer.rig?.keepAngle ? rigParent(context, layer) : layer;
+  const upper = lower && rigParent(context, lower);
+  return lower && upper && rigParent(context, upper) ? { lower, upper } : null;
+}
+
+/** The same request made to the lower bone of the chain, which holds the part by its joint. */
+export function reachByChain(
+  context: RigContext, layer: RigLayer, frame: number, grabbed: Point, target: Point
+): { lower: RigLayer; grabbed: Point; target: Point } | null {
+  const chain = reachChain(context, layer);
+  if (!chain || chain.lower === layer) return chain && { lower: layer, grabbed, target };
+  const pose = samplePose(layer.poses, frame, context.total, context.loop);
+  const joint = jointCentre(layer.rig!);
+  const world = worldMatrix(context, layer, frame);
+  const [from, to] = [applyMatrix(world, joint), applyMatrix(world, grabbed)];
+  return {
+    lower: chain.lower,
+    grabbed: { x: joint.x + pose.x, y: joint.y + pose.y },
+    target: { x: target.x - to.x + from.x, y: target.y - to.y + from.y },
+  };
 }
 
 /** The side a two-bone chain holding `grabbed` bends towards as posed, which may not be the one of its rig. */

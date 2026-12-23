@@ -75,11 +75,14 @@ its drawings **from the last frame to the first**, so each *New drawing* starts 
 For afterimages, *Leave a trail* does it: the active sprite and whatever hangs from it leave their
 silhouette behind for some frames, going from the left colour to the right one. Pick the torso
 for the whole character, or just the sword. The trail is a layer that can be painted like any other.
-For something that swings, such as a sword, a tail or a leg, choose *Arc of the swing*: the area it
-sweeps, wide next to it and thinner the older it gets.
+For something that swings, such as a sword or a leg, choose *Arc of the swing*: the area it
+sweeps, wide next to it and thinner the older it gets. For a tail, select the sprite of its tip.
 
 When a character turns round, tick *Keep its size* on the head: it goes on turning and flipping with
 the body, but does not get narrower with it.
+
+To keep a foot flat on the floor, make it a sprite of its own hanging from the shin and tick *Keep its
+angle*. Dragging it with *Reach* then bends the thigh and the shin, and the foot does not turn.
 Afterwards the ‹ button replays them, for example to reuse the take-off dust on landing.
 
 ![Reference and copy made in the UI](examples/knight.gif)
@@ -145,10 +148,11 @@ UI: idle, a dash with afterimages, turning round through the front, and climbing
 
 ![A purple drake breathing, walking on four legs, slamming its tail and breathing fire](examples/drake.gif)
 
-`scripts/ui-drake.mjs` draws a four-legged drake as 18 sprites, with a tail of four pieces, and
+`scripts/ui-drake.mjs` draws a four-legged drake as 22 sprites, with a tail of four pieces, and
 animates it through the UI: idle, walk, tail slam and fire (`examples/drake.spritemotion.json`).
-529 gestures, at least 20 minutes. The far legs are copies of the near ones. Limbs bend to the side they are drawn with, and poses are mirrored
-between `near` and `far` before `front` and `back`, so `leg_front_near` swaps with `leg_front_far`.
+559 gestures, at least 21 minutes. The far legs are copies of the near ones, and the feet keep their
+angle. Limbs bend to the side they are drawn with, and poses are mirrored between `near` and `far`
+before `front` and `back`, so `leg_front_near` swaps with `leg_front_far`.
 
 ## Animations of different sizes
 
