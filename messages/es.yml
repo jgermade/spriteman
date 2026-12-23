@@ -18,6 +18,7 @@ app:
   install: Instalar app
 
 canvas:
+  options: Opciones de la herramienta
   tools: Herramientas de pintura
   paint_group: Color y formas
   shapes: Formas
@@ -43,12 +44,11 @@ canvas:
   mirror_vertical: Reflejar verticalmente en zonas vacías
   reset: Centrar vista
   reset_title: Recentrar la vista (doble clic)
-  hint: "Shift: capa • Ctrl: mover • Espacio: desplazar • Ctrl+Rueda: zoom • ?: atajos"
   mode_controls: Objetivo y acción del canvas
   layer_mode: Capa
-  layer_mode_title: "Capa en vez de píxel (Shift)"
+  layer_mode_title: "Capa en vez de píxel"
   move_mode: Mover
-  move_mode_title: "Mover en vez de pintar (Ctrl)"
+  move_mode_title: "Mover en vez de pintar"
 
 brush:
   title: Pincel
@@ -58,8 +58,8 @@ brush:
   dither: "Tramado: puntos alternos para sombrear"
   size: Tamaño
   size_title: "Tamaño del pincel (teclas [ y ])"
-  pressure: La presión cambia el grosor
-  pressure_density: La presión cambia la densidad
+  pressure: Presión
+  pressure_density: Presión
   pressure_title: "Con una tableta: el tamaño elegido es el que se alcanza apretando del todo"
 
 anchor:
@@ -199,9 +199,9 @@ palette:
   slot_dual_tag: "I|D"
   slot_primary_title: "Color izquierdo: clic en cualquier muestra"
   slot_secondary_title: "Color derecho: clic derecho en cualquier muestra"
-  swap_title: "Intercambiar colores [X] (o mantener CMD/ALT)"
+  swap_title: "Intercambiar colores [X]"
   swatch_title: "• Clic izquierdo: color izquierdo\n• Clic derecho: color derecho"
-  hint: "Clic izq.: color I • Clic der.: color D • CMD/ALT: intercambio temporal • [X]: intercambiar"
+  hint: "Clic izq.: color I • Clic der.: color D • [X]: intercambiar"
   add_title: "Añadir colores propios"
   add: Añadir
   add_help: "Escribe un código como #aa272c o pega varios a la vez."
@@ -385,3 +385,38 @@ shortcuts:
   rotate: "Rotar"
   reach: "Alcanzar"
   move_part: "Mover"
+  held: "Mientras se mantiene"
+  held_shapes: "Al dibujar una forma"
+  held_selection: "Al seleccionar"
+  held_pose: "Al posar"
+  pan: "Mover la vista"
+  zoom: "Zoom"
+  pick: "Coger un color"
+  move_layer: "Mover la capa bajo el puntero"
+  brush: "Tamaño del pincel, arrastrando"
+  line: "Línea recta con el lápiz"
+  regular: "Cuadrado, círculo o ángulo regular"
+  centre: "Desde el centro"
+  relocate: "Moverla antes de terminar"
+  add: "Sumar"
+  subtract: "Restar"
+  move_inside: "Mover lo seleccionado"
+  snap: "Pasos de 15°, o un solo eje"
+  deselect: "Quitar la selección"
+
+hints:
+  now_pan: "Arrastra para mover la vista"
+  now_zoom: "Clic para acercar, Alt para alejar, o arrastra"
+  now_brush-size: "Arrastra a los lados para cambiar el tamaño del pincel"
+  now_pick-color: "Clic en un color para cogerlo"
+  now_move-layer: "Arrastra para mover la capa bajo el puntero"
+  now_line: "Línea recta desde el último punto; Ctrl para ángulos regulares"
+  now_select-add: "Sumar a la selección"
+  now_select-subtract: "Restar de la selección"
+  pencil: "Shift: línea recta • Ctrl+Alt: tamaño"
+  selection: "Shift: sumar • Alt+Shift: restar • Ctrl: moverla, o la capa"
+  line: "Shift: ángulos regulares • Ctrl: desde el centro"
+  shape: "Shift: regular • Ctrl: desde el centro • Espacio: moverla"
+  rotate: "Shift: pasos de 15°"
+  move: "Shift: un solo eje"
+  common: "Alt: color • Ctrl: capa • Espacio: desplazar • ?: ayuda"

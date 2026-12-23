@@ -1,7 +1,16 @@
+.app-dialog:has(.shortcut-groups) {
+  width: min(920px, 94vw);
+  max-width: none;
+}
+
 .shortcut-groups {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem 1.5rem;
+  columns: 3 230px;
+  column-gap: 1.5rem;
+}
+
+.shortcut-groups section {
+  break-inside: avoid;
+  margin-bottom: 1rem;
 }
 
 .shortcut-groups h3 {

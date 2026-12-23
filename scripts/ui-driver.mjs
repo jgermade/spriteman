@@ -301,6 +301,24 @@ export class EditorDriver {
       const at = (test) => s.state.layers.findIndex(test);
       return at((l) => l.name === wanted) - at((l) => l.id === s.state.selectedLayerId);
     }, name);
+    if (KEYS && Math.abs(steps) > FEW) {
+      // Far in the list but in sight on the canvas: Ctrl and a click on it.
+      const spot = await this.read((s, { wanted, frame }) => {
+        const target = s.state.layers.find((l) => l.name === wanted);
+        const active = s.getLayerFramePixels(s.state.selectedLayerId, frame) || {};
+        const above = s.state.layers.filter((l) => l.visible !== false && l.z_index > target.z_index).map((l) => s.getLayerFramePixels(l.id, frame) || {});
+        const free = new Set(Object.keys(s.getLayerFramePixels(target.id, frame) || {}).filter((key) => !active[key] && !above.some((cel) => cel[key])));
+        const found = [...free].map((key) => key.split(',').map(Number)).find(([x, y]) =>
+          free.has(`${x - 1},${y}`) && free.has(`${x + 1},${y}`) && free.has(`${x},${y - 1}`) && free.has(`${x},${y + 1}`));
+        return found && target.visible !== false ? found : null;
+      }, { wanted: name, frame: this.frame });
+      if (spot) {
+        await this.page.keyboard.down('Control');
+        await this.drag([[spot[0] + 0.5, spot[1] + 0.5]]);
+        await this.page.keyboard.up('Control');
+        return;
+      }
+    }
     if (KEYS && Math.abs(steps) <= FEW) await this.press(steps > 0 ? 'ArrowDown' : 'ArrowUp', Math.abs(steps));
     else await this.click(`.layer-item .layer-name:text-is("${name}")`);
   }

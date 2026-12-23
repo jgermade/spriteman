@@ -1,0 +1,27 @@
+<script :setup="{ t, view, onSetPose, onAddDrawing }" type="text/typescript">
+  $: rigged = !!view?.rigged;
+  $: pose = view?.pose || { rotation: 0, x: 0, y: 0, drawing: 0 };
+  $: drawings = Math.max(1, view?.drawings || 1);
+
+  const tidy = (value: number) => String(Math.round((value || 0) * 100) / 100);
+
+  const commit = (e: Event, field: string) => {
+    const value = parseFloat((e.target as HTMLInputElement).value);
+    if (Number.isFinite(value)) onSetPose?.({ [field]: value });
+  };
+
+  const stepDrawing = (delta: number) => onSetPose?.({ drawing: (pose.drawing + delta + drawings) % drawings });
+</script>
+
+<!-- The pose of the active sprite on this frame: needed while drawing and while posing. -->
+<div :if="rigged" class="sprite-bar" role="group" :aria-label="t('rig.title')">
+  <label class="bar-field">{{ t('rig.angle') }}<input type="number" step="5" data-rig="rotation" :value="tidy(pose.rotation)" @change="commit($event, 'rotation')" /></label>
+  <label class="bar-field">X<input type="number" data-rig="x" :value="tidy(pose.x)" @change="commit($event, 'x')" /></label>
+  <label class="bar-field">Y<input type="number" data-rig="y" :value="tidy(pose.y)" @change="commit($event, 'y')" /></label>
+  <span class="bar-field" role="group" :aria-label="t('rig.drawing')">{{ t('rig.drawing') }}
+    <button type="button" class="rig-button" data-rig="drawing-prev" :aria-label="t('rig.drawing_prev')" :title="t('rig.drawing_prev')" :disabled="drawings < 2" @click="stepDrawing(-1)">‹</button>
+    <output data-rig="drawing">{{ `${pose.drawing + 1} / ${drawings}` }}</output>
+    <button type="button" class="rig-button" data-rig="drawing-next" :aria-label="t('rig.drawing_next')" :title="t('rig.drawing_next')" :disabled="drawings < 2" @click="stepDrawing(1)">›</button>
+  </span>
+  <button type="button" class="rig-button" data-rig="drawing-add" :title="t('rig.drawing_add_title')" @click="onAddDrawing?.()">{{ t('rig.drawing_add') }}</button>
+</div>

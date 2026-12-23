@@ -2,7 +2,6 @@
   t,
   primaryColor,
   secondaryColor,
-  isTempSwapped,
   palette,
   customColors,
   onAddColors,
@@ -94,7 +93,6 @@
       </div>
       <button
         class="btn-swap-colors"
-        :class="{ active: isTempSwapped }"
         :title="t('palette.swap_title')"
         @click="onSwapColors?.()"
       ><Icon name="refresh-cw" :size="13" /></button>

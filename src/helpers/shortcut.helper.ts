@@ -5,7 +5,7 @@
 export type ShortcutAction =
   | { tool: string }
   | { selection: 'copy' | 'cut' | 'paste' | 'delete' }
-  | { stage: 'select-all' | 'pick-color' | 'pick-layer' }
+  | { stage: 'select-all' | 'deselect' | 'pick-color' | 'pick-layer' }
   | { frame: number }
   | { layer: number }
   | { command: 'eraser' | 'play' | 'help' };
@@ -35,6 +35,7 @@ const PLAIN: Record<string, ShortcutAction> = {
 
 const WITH_CTRL: Record<string, ShortcutAction> = {
   a: { stage: 'select-all' },
+  d: { stage: 'deselect' },
   c: { selection: 'copy' },
   x: { selection: 'cut' },
   v: { selection: 'paste' },
@@ -63,6 +64,10 @@ export function isTyping(target: { tagName?: string; type?: string; isContentEdi
 export const SHORTCUT_HELP: Array<{ title: string; items: Array<[string, string]> }> = [
   { title: 'draw', items: [['B', 'pencil'], ['E', 'eraser'], ['G', 'fill'], ['U', 'shape'], ['I', 'pick_color'], ['X', 'swap'], ['[ ]', 'size']] },
   { title: 'move', items: [['← →', 'frame'], ['↑ ↓', 'layer'], ['Q', 'pick_layer'], ['P', 'play'], ['+', 'add_frame']] },
-  { title: 'select', items: [['M', 'selection'], ['Ctrl A', 'select_all'], ['Del', 'delete'], ['Ctrl C X V', 'clipboard'], ['L', 'lasso'], ['Ctrl Z', 'undo']] },
+  { title: 'select', items: [['M', 'selection'], ['Ctrl A', 'select_all'], ['Ctrl D', 'deselect'], ['Del', 'delete'], ['Ctrl C X V', 'clipboard'], ['L', 'lasso'], ['Ctrl Z', 'undo']] },
   { title: 'pose', items: [['J', 'joint'], ['R', 'rotate'], ['H', 'reach'], ['V', 'move_part']] },
+  { title: 'held', items: [['Space', 'pan'], ['Ctrl Space', 'zoom'], ['Alt', 'pick'], ['Ctrl', 'move_layer'], ['Ctrl Alt', 'brush'], ['Shift', 'line']] },
+  { title: 'held_shapes', items: [['Shift', 'regular'], ['Ctrl', 'centre'], ['Space', 'relocate']] },
+  { title: 'held_selection', items: [['Shift', 'add'], ['Shift Alt', 'subtract'], ['Ctrl', 'move_inside']] },
+  { title: 'held_pose', items: [['Shift', 'snap']] },
 ];

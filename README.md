@@ -35,8 +35,24 @@ Painting on any frame retouches the sprite everywhere it is used.
 `examples/wanderer.spritemotion.json` was made only with mouse and keyboard by
 `scripts/ui-character.mjs`, which also counts the actions
 and estimates what they would cost a person (`VIEWPORT=1440x800` for a laptop, `HANDS=mouse`
-without shortcuts). Press `?` in the editor to see the shortcuts. It needs Playwright and
+without shortcuts). It needs Playwright and
 `npx vite --port 3111` running.
+
+### Around the canvas
+
+Tools and the two colours are on the left, the options of the active tool above, and layers,
+palette and rig on the right. Keys held down borrow another tool, as in Aseprite and Clip
+Studio Paint; the corner of the canvas shows what they do with the active one, and `?` lists
+every shortcut.
+
+| Held | Anywhere | While drawing a shape | Selecting | Posing |
+| --- | --- | --- | --- | --- |
+| `Space` | pan | move the shape | | |
+| `Ctrl` `Space` | zoom (click, `Alt` click, or drag) | | | |
+| `Alt` | pick a colour (right button: second colour) | | | |
+| `Ctrl` | move the layer under the pointer | from the centre | move what is selected | |
+| `Shift` | pencil: straight line from the last point, with `Ctrl` at even angles | regular | add (`Alt` too: take away) | steps of 15 degrees, or one axis |
+| `Ctrl` `Alt` | drag to change the brush size | | | |
 
 ### Trails, dust and other effects
 

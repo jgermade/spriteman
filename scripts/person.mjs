@@ -25,6 +25,7 @@ function observe() {
   const log = [];
   window.__person = log;
   let drag = null;
+  let pointer = [750, 400];
   const now = () => Date.now();
   const describe = (node) => {
     const control = node.closest?.('button, input, select, label, a, .palette-swatch, .frame-cell, .layer-item, [data-rig], canvas') || node;
@@ -41,16 +42,17 @@ function observe() {
     const target = describe(event.target);
     const zoom = parseFloat(document.querySelector('.hud-zoom-badge')?.textContent) || 1;
     const tool = document.querySelector('[data-paint-tool][aria-pressed="true"]')?.dataset.paintTool;
-    drag = { kind: 'press', at: now(), x: event.clientX, y: event.clientY, target, zoom, tool, path: [[event.clientX, event.clientY]] };
+    drag = { kind: 'press', at: now(), x: event.clientX, y: event.clientY, target, zoom, tool, held: event.ctrlKey || event.altKey, path: [[event.clientX, event.clientY]] };
     log.push(drag);
   }, true);
   addEventListener('pointermove', (event) => {
+    pointer = [event.clientX, event.clientY];
     if (!drag) return;
     for (const { clientX, clientY } of event.getCoalescedEvents?.() || [event]) drag.path.push([clientX, clientY]);
   }, true);
   addEventListener('pointerup', () => { drag = null; }, true);
   addEventListener('keydown', (event) => log.push({
-    kind: 'key', at: now(), key: event.key, ctrl: event.ctrlKey || event.metaKey, modifier: ['Control', 'Shift', 'Alt', 'Meta'].includes(event.key),
+    kind: 'key', at: now(), key: event.key, pointer, ctrl: event.ctrlKey || event.metaKey, modifier: ['Control', 'Shift', 'Alt', 'Meta'].includes(event.key),
     typing: event.target.matches?.('input:not([type="range"]):not([type="checkbox"]), textarea') || false,
   }), true);
   addEventListener('input', (event) => {
@@ -107,7 +109,9 @@ export async function readPerson(page, phases) {
       gesture();
       if (previous !== 'canvas') spend('deciding', COST.think / 2);
       previous = 'canvas';
-      const tolerance = (TOLERANCE[event.tool] || 1) * event.zoom;
+      // Borrowing the eyedropper or grabbing a layer needs any point of it.
+      const tolerance = (event.held ? 3 : TOLERANCE[event.tool] || 1) * event.zoom;
+      if (event.held) spend('typing', COST.key);
       if (tolerance < FINE) {
         totals.fine++;
         // Zooming in lasts while the work stays around the same place.
@@ -152,6 +156,11 @@ export async function readPerson(page, phases) {
       if (event.typing) continue;
       // A shortcut: the other hand is already on the keyboard, so the pointer does not move.
       const name = `key ${event.key}`;
+      if (event.key === 'i' || event.key === 'q') {
+        // These act on what is under the pointer, which has to get there first.
+        spend('aiming', aim(Math.hypot(event.pointer[0] - hand[0], event.pointer[1] - hand[1]), 12));
+        hand = event.pointer;
+      }
       if (name === previous) continue;
       gesture();
       use({ name });

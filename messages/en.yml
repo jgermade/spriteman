@@ -18,6 +18,7 @@ app:
   install: Install App
 
 canvas:
+  options: Tool options
   tools: Paint tools
   paint_group: Color and shapes
   shapes: Shapes
@@ -43,12 +44,11 @@ canvas:
   mirror_vertical: Mirror vertically into empty pixels
   reset: Reset view
   reset_title: Recenter view (double click)
-  hint: "Shift: layer • Ctrl: move • Space: pan • Ctrl+Wheel: zoom • ?: shortcuts"
   mode_controls: Canvas target and action
   layer_mode: Layer
-  layer_mode_title: "Target layer instead of pixel (Shift)"
+  layer_mode_title: "Target layer instead of pixel"
   move_mode: Move
-  move_mode_title: "Move instead of paint (Ctrl)"
+  move_mode_title: "Move instead of paint"
 
 brush:
   title: Brush
@@ -58,8 +58,8 @@ brush:
   dither: "Dither: alternating dots for shading"
   size: Size
   size_title: "Brush size ([ and ] keys)"
-  pressure: Pressure changes width
-  pressure_density: Pressure changes density
+  pressure: Pressure
+  pressure_density: Pressure
   pressure_title: "With a pen tablet: the chosen size is the one reached at full pressure"
 
 anchor:
@@ -199,9 +199,9 @@ palette:
   slot_dual_tag: "L|R"
   slot_primary_title: "Left color: click any swatch"
   slot_secondary_title: "Right color: right-click any swatch"
-  swap_title: "Swap colors [X] (or hold CMD/ALT)"
+  swap_title: "Swap colors [X]"
   swatch_title: "• Left click: left color\n• Right click: right color"
-  hint: "Left click: color L • Right click: color R • CMD/ALT: temporary swap • [X]: swap"
+  hint: "Left click: color L • Right click: color R • [X]: swap"
   add_title: "Add your own colors"
   add: Add
   add_help: "Type a code such as #aa272c, or paste several at once."
@@ -385,3 +385,38 @@ shortcuts:
   rotate: "Rotate"
   reach: "Reach"
   move_part: "Move"
+  held: "While held"
+  held_shapes: "Drawing a shape"
+  held_selection: "Selecting"
+  held_pose: "Posing"
+  pan: "Move the view"
+  zoom: "Zoom"
+  pick: "Pick a color"
+  move_layer: "Move the layer under the pointer"
+  brush: "Brush size, dragging"
+  line: "Straight line with the pencil"
+  regular: "Square, circle or even angle"
+  centre: "From the center"
+  relocate: "Move it before finishing"
+  add: "Add"
+  subtract: "Take away"
+  move_inside: "Move what is selected"
+  snap: "Steps of 15°, or one axis"
+  deselect: "Deselect"
+
+hints:
+  now_pan: "Drag to move the view"
+  now_zoom: "Click to zoom in, Alt to zoom out, or drag"
+  now_brush-size: "Drag sideways to change the brush size"
+  now_pick-color: "Click a color to pick it"
+  now_move-layer: "Drag to move the layer under the pointer"
+  now_line: "Straight line from the last point; Ctrl for even angles"
+  now_select-add: "Add to the selection"
+  now_select-subtract: "Take away from the selection"
+  pencil: "Shift: straight line • Ctrl+Alt: brush size"
+  selection: "Shift: add • Alt+Shift: take away • Ctrl: move it, or the layer"
+  line: "Shift: even angles • Ctrl: from the center"
+  shape: "Shift: regular • Ctrl: from the center • Space: move it"
+  rotate: "Shift: steps of 15°"
+  move: "Shift: one axis"
+  common: "Alt: color • Ctrl: layer • Space: pan • ?: help"

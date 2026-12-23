@@ -12,7 +12,6 @@
   onDeleteKey,
   onCopyPose,
   onPastePose,
-  onAddDrawing,
   onInbetween,
   onInbetweenAll,
   onSpread,
@@ -27,23 +26,12 @@
   $: rigged = !!view?.rigged;
   $: pose = view?.pose || { rotation: 0, x: 0, y: 0, scale_x: 1, scale_y: 1, drawing: 0 };
   $: parentOptions = (layers || []).filter((layer: any) => layer && layer.id !== selectedLayerId);
-  $: drawingText = `${pose.drawing + 1} / ${Math.max(1, view?.drawings || 1)}`;
 
   const tidy = (value: number) => String(Math.round((value || 0) * 100) / 100);
-
-  const commitNumber = (e: Event, field: string) => {
-    const value = parseFloat((e.target as HTMLInputElement).value);
-    if (Number.isFinite(value)) onSetPose?.({ [field]: value });
-  };
 
   const commitPercent = (e: Event, field: string) => {
     const value = parseFloat((e.target as HTMLInputElement).value);
     if (Number.isFinite(value)) onSetPose?.({ [field]: value / 100 });
-  };
-
-  const stepDrawing = (delta: number) => {
-    const count = view?.drawings || 1;
-    onSetPose?.({ drawing: (pose.drawing + delta + count) % count });
   };
 </script>
 
@@ -60,13 +48,6 @@
     <span class="rig-label">{{ t('rig.spread') }}</span>
     <button :each="step in [2, 3, 4]" :key="step" type="button" class="rig-button" :data-rig="`spread-${step}`"
       :disabled="(totalFrames || 1) < 2 || totalFrames * step > 240" @click="onSpread?.(step)">×{{ step }}</button>
-  </div>
-
-  <div class="paint-tools" role="group" :aria-label="t('rig.tools')">
-    <button type="button" class="btn-paint-tool" data-paint-tool="joint" aria-pressed="false" :title="t('rig.joint')" :aria-label="t('rig.joint')"><Icon name="crosshair" :size="16" /></button>
-    <button type="button" class="btn-paint-tool" data-paint-tool="rotate" aria-pressed="false" :title="t('rig.rotate')" :aria-label="t('rig.rotate')"><Icon name="rotate-cw" :size="16" /></button>
-    <button type="button" class="btn-paint-tool" data-paint-tool="reach" aria-pressed="false" :title="t('rig.reach')" :aria-label="t('rig.reach')"><Icon name="bone" :size="16" /></button>
-    <button type="button" class="btn-paint-tool" data-paint-tool="move-part" aria-pressed="false" :title="t('rig.move')" :aria-label="t('rig.move')"><Icon name="move" :size="16" /></button>
   </div>
 
   <div class="rig-row rig-clip-row">
@@ -87,9 +68,6 @@
 
   <div :if="rigged" class="rig-pose">
     <div class="rig-grid">
-      <label class="rig-field">{{ t('rig.angle') }}<input type="number" step="5" data-rig="rotation" :value="tidy(pose.rotation)" @change="commitNumber($event, 'rotation')" /></label>
-      <label class="rig-field">X<input type="number" data-rig="x" :value="tidy(pose.x)" @change="commitNumber($event, 'x')" /></label>
-      <label class="rig-field">Y<input type="number" data-rig="y" :value="tidy(pose.y)" @change="commitNumber($event, 'y')" /></label>
       <label class="rig-field">{{ t('rig.width') }}<input type="number" step="5" data-rig="scale_x" :value="tidy(pose.scale_x * 100)" @change="commitPercent($event, 'scale_x')" /></label>
       <label class="rig-field">{{ t('rig.height') }}<input type="number" step="5" data-rig="scale_y" :value="tidy(pose.scale_y * 100)" @change="commitPercent($event, 'scale_y')" /></label>
       <button type="button" class="rig-button" data-rig="flip" :title="t('rig.flip_title')" @click="onSetPose?.({ scale_x: -pose.scale_x })">{{ t('rig.flip') }}</button>
@@ -101,13 +79,6 @@
       </select>
     </label>
 
-    <div class="rig-row">
-      <span class="rig-label">{{ t('rig.drawing') }}</span>
-      <button type="button" class="rig-button" data-rig="drawing-prev" :aria-label="t('rig.drawing_prev')" :title="t('rig.drawing_prev')" :disabled="(view?.drawings || 1) < 2" @click="stepDrawing(-1)">‹</button>
-      <output data-rig="drawing">{{ drawingText }}</output>
-      <button type="button" class="rig-button" data-rig="drawing-next" :aria-label="t('rig.drawing_next')" :title="t('rig.drawing_next')" :disabled="(view?.drawings || 1) < 2" @click="stepDrawing(1)">›</button>
-      <button type="button" class="rig-button" data-rig="drawing-add" :title="t('rig.drawing_add_title')" @click="onAddDrawing?.()">{{ t('rig.drawing_add') }}</button>
-    </div>
     <button type="button" class="rig-button" data-rig="inbetween" :title="view?.canInbetween ? t('rig.inbetween_title') : t('rig.inbetween_none')"
       :disabled="!view?.canInbetween" @click="onInbetween?.()">{{ t('rig.inbetween') }}</button>
     <button type="button" class="rig-button" data-rig="inbetween-all" :title="view?.canInbetweenAll ? t('rig.inbetween_all_title') : t('rig.inbetween_none')"

@@ -19,6 +19,7 @@
   const AnchorPanelComponent = _d(await import('../components/AnchorPanel.html'));
   const BrushPanelComponent = _d(await import('../components/BrushPanel.html'));
   const { MAX_BRUSH_SIZE } = await import('../helpers/brush.helper');
+  const SpriteBarComponent = _d(await import('../components/SpriteBar.html'));
   const RigPanelComponent = _d(await import('../components/RigPanel.html'));
   const SplitPanelComponent = _d(await import('../components/SplitPanel.html'));
   const PixelPaletteComponent = _d(await import('../components/PixelPalette.html'));
@@ -66,6 +67,7 @@
   let frameStrip: any;
   let hierarchyTree: any;
   let rigPanel: any;
+  let spriteBar: any;
   let isPoseTool = false;
   let isAnchorTool = false;
   let anchorPanel: any;
@@ -94,7 +96,6 @@
     startedExisting: boolean;
   } | null = null;
   let activeProjectName = '';
-  let isTempSwapped = false;
   let textModalAction: ((value: string) => void) | null = null;
   let opacityPreviewRequest: number | null = null;
   let pendingOpacityPreview: { layerId: string; opacity: number } | null = null;
@@ -414,15 +415,20 @@
     openImport(files);
   };
 
+  /** Shows the whole sprite, once the panels around the canvas have their final size. */
+  const fitView = (): void => {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const stage = root.querySelector('.stage-canvas-full')?.getBoundingClientRect();
+      if (stage?.width) canvasService.resetView(stage.width, stage.height);
+    }));
+  };
+
   const confirmImport = (plan: any): void => {
     importModal.data.open = false;
     const grows = plan.width !== canvasWidth || plan.height !== canvasHeight;
     projectService.importLayers(plan, selectedFrameIndex);
     animationService.reloadProject(projectService.getEngineJson());
-    if (grows) {
-      const stage = root.querySelector('.stage-canvas-full')?.getBoundingClientRect();
-      if (stage) canvasService.resetView(stage.width, stage.height);
-    }
+    if (grows) fitView();
     saveCurrentProject();
   };
 
@@ -493,6 +499,7 @@
     selectedFrameIndex = 0;
     animationService.seek(0);
     syncPivotState();
+    fitView();
   };
 
   const handleCreateProject = async (name: string, w: number, h: number, fpsVal: number): Promise<void> => {
@@ -578,6 +585,7 @@
     const resize = () => {
       projectService.setCanvasSize(width, height);
       canvasService.setCanvasSize(width, height);
+      fitView();
       animationService.reloadProject(projectService.getEngineJson());
       saveCurrentProject();
     };
@@ -705,6 +713,7 @@
       setField(rigPanel, 'selectedLayerId', projState.selectedLayerId);
       rigPanel.data.layers = projState.layers.map((layer: any) => ({ id: layer.id, name: layer.name }));
       rigPanel.data.view = view;
+      if (spriteBar?.data) spriteBar.data.view = view;
     }
     setField(rigPanel, 'totalFrames', projState.meta.total_frames);
     setField(rigPanel, 'canPaste', projectService.hasCopiedPose());
@@ -885,17 +894,14 @@
         return;
       }
 
-      // Palette color swap shortcuts: X or temporary swap with Cmd/Alt
+      // Palette color swap shortcuts: X
       if (e.key === 'x' || e.key === 'X') {
         swapPaletteColors();
         return;
       }
 
-      if ((e.key === 'Meta' || e.key === 'Alt') && !isTempSwapped) {
-        isTempSwapped = true;
-        swapPaletteColors();
-        if (pixelPalette?.data) pixelPalette.data.isTempSwapped = true;
-      }
+      // Alt alone opens the menu of the browser, and here it borrows the eyedropper.
+      if (e.key === 'Alt') e.preventDefault();
     });
 
     // A finished field gives the keyboard back, or the next shortcut would edit it again.
@@ -910,22 +916,6 @@
       // Somebody going through a list or a slider with the arrows keeps it.
       const field = e.target as HTMLElement;
       if (field.matches('select, input[type="range"]') && pointedAt && !field.closest('dialog')) field.blur();
-    });
-
-    window.addEventListener('keyup', (e: KeyboardEvent) => {
-      if (isTempSwapped && (e.key === 'Meta' || e.key === 'Alt') && !e.metaKey && !e.altKey) {
-        isTempSwapped = false;
-        swapPaletteColors();
-        if (pixelPalette?.data) pixelPalette.data.isTempSwapped = false;
-      }
-    });
-
-    window.addEventListener('blur', () => {
-      if (isTempSwapped) {
-        isTempSwapped = false;
-        swapPaletteColors();
-        if (pixelPalette?.data) pixelPalette.data.isTempSwapped = false;
-      }
     });
   };
 
@@ -954,15 +944,28 @@
 
   const root = document.querySelector('.app-container') || document.body;
 
+  // The two colours next to the tools, whoever changes them.
+  let shownColors = '';
+  canvasService.subscribe(() => {
+    const { primary, secondary } = canvasService.getColors();
+    if (shownColors === `${primary} ${secondary}`) return;
+    shownColors = `${primary} ${secondary}`;
+    for (const [name, color] of [['primary', primary], ['secondary', secondary]]) {
+      const slot = root.querySelector<HTMLElement>(`.tool-color.is-${name}`);
+      slot?.classList.toggle('is-eraser', color === '__eraser__');
+      slot?.style.setProperty('background-color', color === '__eraser__' ? '#fff' : color);
+    }
+  });
+
   // Mount CanvasStage Component
   canvasStage = CanvasStageComponent.mount(root.querySelector('.canvas-stage-wrapper'), {
     t,
     canvasService,
     Icon,
     isAllLayersSelected: () => allLayersSelected,
-    onPickColor: (color: string) => {
-      if (pixelPalette?.data) pixelPalette.data.primaryColor = color;
-      canvasService.setPrimaryColor(color);
+    onPickColor: (color: string, secondary = false) => {
+      pixelPalette?.data?.[secondary ? 'onSelectSecondary' : 'onSelectPrimary']?.(color);
+      syncSplit();
     },
     onReplaceAt: (pixel: { x: number; y: number }, color: string) => {
       const scope = paintScope();
@@ -1099,6 +1102,11 @@
     onToolChange: (tool: string, isPose: boolean) => {
       isPoseTool = isPose;
       isAnchorTool = tool === 'anchor';
+      root.querySelectorAll<HTMLElement>('[data-options-for]').forEach((group) => {
+        group.hidden = !group.dataset.optionsFor!.split(' ').includes(tool);
+      });
+      // Whoever is posing needs the rig at hand; whoever is drawing, the colours.
+      root.querySelector('.sidebar-scrollable')?.classList.toggle('is-posing', isPose);
       if (splitPanel?.data) splitPanel.data.active = tool === 'lasso';
       syncSplit();
       syncRig(projectService.getState(), animationService.getState());
@@ -1124,10 +1132,23 @@
       return projectService.beginPoseEdit(picked, selectedFrameIndex, tool === 'move-part' ? 'move' : tool as 'rotate' | 'reach', point);
     },
     onPickLayer: (pixel: { x: number; y: number }) => {
-      const found = projectService.layerUnder(selectedFrameIndex, pixel);
+      const found = projectService.layerUnder(selectedFrameIndex, pixel, true);
       if (found) hierarchyTree?.data?.onSelectLayer?.(found);
     },
-    onPoseMove: (point: { x: number; y: number }) => projectService.updatePoseEdit(point),
+    onPoseMove: (point: { x: number; y: number }, constrain: boolean) => projectService.updatePoseEdit(point, constrain),
+    onBrushSize: (size: number) => changeBrush({ size: Math.max(1, Math.min(MAX_BRUSH_SIZE, size)) }),
+    getLayerAt: (pixel: { x: number; y: number }) => {
+      const id = projectService.layerUnder(selectedFrameIndex, pixel);
+      const layer = projectService.getState().layers.find((item: any) => item.id === id);
+      return layer ? { id, name: layer.name, pixels: projectService.getLayerFramePixels(id!, selectedFrameIndex) || {} } : null;
+    },
+    onGrabLayer: (pixel: { x: number; y: number }, point: { x: number; y: number }): 'pose' | 'layer' | null => {
+      const id = projectService.layerUnder(selectedFrameIndex, pixel);
+      if (!id) return null;
+      if (id !== projectService.getState().selectedLayerId) hierarchyTree?.data?.onSelectLayer?.(id);
+      if (!projectService.getState().layers.find((layer: any) => layer.id === id)?.rig) return 'layer';
+      return projectService.beginPoseEdit(id, selectedFrameIndex, 'move', point) ? 'pose' : null;
+    },
     onLasso: (outline: Array<{ x: number; y: number }>) => {
       const source = projectService.getState().selectedLayerId;
       if (!source || !splitPanel?.data) return;
@@ -1239,6 +1260,17 @@
     },
   });
 
+  spriteBar = SpriteBarComponent.mount(root.querySelector('.sprite-bar-wrapper'), {
+    t,
+    view: null,
+    onSetPose: (change: any) => rigPanel?.data?.onSetPose?.(change),
+    onAddDrawing: () => {
+      const selectedId = projectService.getState().selectedLayerId;
+      if (selectedId) projectService.addDrawing(selectedId, selectedFrameIndex);
+      afterRigChange();
+    },
+  });
+
   rigPanel = RigPanelComponent.mount(root.querySelector('.rig-wrapper'), {
     t,
     view: null,
@@ -1275,11 +1307,6 @@
     },
     onPastePose: (swapSides: boolean) => {
       projectService.pastePose(selectedFrameIndex, swapSides);
-      afterRigChange();
-    },
-    onAddDrawing: () => {
-      const selectedId = projectService.getState().selectedLayerId;
-      if (selectedId) projectService.addDrawing(selectedId, selectedFrameIndex);
       afterRigChange();
     },
     onInbetween: () => {
@@ -1555,7 +1582,6 @@
     t,
     primaryColor: '#000000',
     secondaryColor: '#ffffff',
-    isTempSwapped: false,
     palette: PIXEL_ART_PALETTE,
     customColors: [...projectService.getState().colors],
     onAddColors: (colors: string[]) => {
@@ -1754,21 +1780,21 @@
   <div class="app-workspace" :style="`display: ${hasActiveProject ? 'grid' : 'none'};`">
     <!-- Center Canvas & Bottom Timeline -->
     <div class="center-workspace">
+      <div class="context-bar" role="toolbar" :aria-label="t('canvas.options')">
+        <div class="brush-wrapper" data-options-for="pencil"></div>
+        <label class="paint-option" data-options-for="line rectangle circle triangle" hidden><input type="checkbox" class="shape-filled" />{{ t('canvas.filled') }}</label>
+        <div class="paint-actions" data-options-for="selection" role="group" :aria-label="t('canvas.selection')" hidden>
+          <button type="button" class="btn-paint-tool" data-selection-action="copy" :title="t('canvas.copy')" :aria-label="t('canvas.copy')"><Icon name="copy" :size="16" /></button>
+          <button type="button" class="btn-paint-tool" data-selection-action="cut" :title="t('canvas.cut')" :aria-label="t('canvas.cut')"><Icon name="scissors" :size="16" /></button>
+          <button type="button" class="btn-paint-tool" data-selection-action="paste" :title="t('canvas.paste')" :aria-label="t('canvas.paste')"><Icon name="clipboard" :size="16" /></button>
+          <button type="button" class="btn-paint-tool" data-selection-action="delete" :title="t('canvas.delete_selection')" :aria-label="t('canvas.delete_selection')"><Icon name="trash-2" :size="16" /></button>
+        </div>
+        <div class="split-wrapper" data-options-for="lasso" hidden></div>
+        <div class="sprite-bar-wrapper"></div>
+      </div>
       <div class="canvas-viewport-panel">
-        <div class="canvas-stage-wrapper"></div>
-      </div>
-      <div class="timeline-docked-panel">
-        <div class="framestrip-wrapper"></div>
-      </div>
-    </div>
-
-    <!-- Right Side Tools Sidebar -->
-    <div class="sidebar-docked-panel">
-      <div class="sidebar-scrollable">
-        <div class="hierarchy-wrapper"></div>
-        <div class="rig-wrapper"></div>
-        <section class="paint-tools-panel" :aria-label="t('canvas.tools')">
-          <div class="paint-tools" role="group" :aria-label="t('canvas.paint_group')">
+        <div class="tool-bar" role="toolbar" aria-orientation="vertical" :aria-label="t('canvas.tools')">
+          <div class="tool-group">
             <button type="button" class="btn-paint-tool is-active" data-paint-tool="pencil" aria-pressed="true" :title="t('canvas.pencil')" :aria-label="t('canvas.pencil')"><Icon name="pencil" :size="16" /></button>
             <button type="button" class="btn-paint-tool" data-paint-tool="fill" aria-pressed="false" :title="t('canvas.fill')" :aria-label="t('canvas.fill')"><Icon name="paint-bucket" :size="16" /></button>
             <button type="button" class="btn-paint-tool" data-paint-tool="replace" aria-pressed="false" :title="t('canvas.replace')" :aria-label="t('canvas.replace')"><Icon name="refresh-cw" :size="16" /></button>
@@ -1787,30 +1813,42 @@
                 <button type="button" data-shape-choice="triangle"><Icon name="triangle" :size="16" />{{ t('canvas.triangle') }}</button>
               </div>
             </div>
+            <button type="button" class="btn-paint-tool" data-paint-tool="picker" aria-pressed="false" :title="t('canvas.picker')" :aria-label="t('canvas.picker')"><Icon name="pipette" :size="16" /></button>
           </div>
-          <div class="brush-wrapper"></div>
-          <label class="paint-option"><input type="checkbox" class="shape-filled" />{{ t('canvas.filled') }}</label>
-          <div class="anchor-wrapper"></div>
-          <div class="paint-actions selection-tools" role="group" :aria-label="t('canvas.selection')">
+          <div class="tool-group">
             <button type="button" class="btn-paint-tool" data-paint-tool="selection" aria-pressed="false" :title="t('canvas.selection')" :aria-label="t('canvas.selection')"><Icon name="scan" :size="16" /></button>
-            <button type="button" class="btn-paint-tool" data-selection-action="copy" :title="t('canvas.copy')" :aria-label="t('canvas.copy')"><Icon name="copy" :size="16" /></button>
-            <button type="button" class="btn-paint-tool" data-selection-action="cut" :title="t('canvas.cut')" :aria-label="t('canvas.cut')"><Icon name="scissors" :size="16" /></button>
-            <button type="button" class="btn-paint-tool" data-selection-action="paste" :title="t('canvas.paste')" :aria-label="t('canvas.paste')"><Icon name="clipboard" :size="16" /></button>
-            <button type="button" class="btn-paint-tool" data-selection-action="delete" :title="t('canvas.delete_selection')" :aria-label="t('canvas.delete_selection')"><Icon name="trash-2" :size="16" /></button>
             <button type="button" class="btn-paint-tool" data-paint-tool="lasso" aria-pressed="false" :title="t('split.title')" :aria-label="t('split.title')"><Icon name="lasso" :size="16" /></button>
           </div>
-          <div class="split-wrapper"></div>
+          <div class="tool-group" :aria-label="t('rig.tools')" role="group">
+            <button type="button" class="btn-paint-tool" data-paint-tool="joint" aria-pressed="false" :title="t('rig.joint')" :aria-label="t('rig.joint')"><Icon name="crosshair" :size="16" /></button>
+            <button type="button" class="btn-paint-tool" data-paint-tool="rotate" aria-pressed="false" :title="t('rig.rotate')" :aria-label="t('rig.rotate')"><Icon name="rotate-cw" :size="16" /></button>
+            <button type="button" class="btn-paint-tool" data-paint-tool="reach" aria-pressed="false" :title="t('rig.reach')" :aria-label="t('rig.reach')"><Icon name="bone" :size="16" /></button>
+            <button type="button" class="btn-paint-tool" data-paint-tool="move-part" aria-pressed="false" :title="t('rig.move')" :aria-label="t('rig.move')"><Icon name="move" :size="16" /></button>
+          </div>
+          <button type="button" class="tool-colors" :title="t('palette.swap_title')" :aria-label="t('palette.swap_title')" @click="swapPaletteColors()">
+            <span class="tool-color is-secondary"></span><span class="tool-color is-primary"></span>
+          </button>
+        </div>
+        <div class="canvas-stage-wrapper"></div>
+      </div>
+      <div class="timeline-docked-panel">
+        <div class="framestrip-wrapper"></div>
+      </div>
+    </div>
+
+    <!-- Right Side Sidebar: the layers stay in view, the rest scrolls -->
+    <div class="sidebar-docked-panel">
+      <div class="hierarchy-wrapper"></div>
+      <div class="sidebar-scrollable">
+        <div class="palette-wrapper"></div>
+        <div class="rig-wrapper"></div>
+        <section class="paint-tools-panel" :aria-label="t('canvas.symmetry')">
           <div class="paint-actions" role="group" :aria-label="t('canvas.symmetry')">
             <button type="button" class="btn-paint-tool" @click="handleMirror('horizontal')" :title="t('canvas.mirror_horizontal')" :aria-label="t('canvas.mirror_horizontal')"><Icon name="flip-horizontal" :size="16" /></button>
             <button type="button" class="btn-paint-tool" @click="handleMirror('vertical')" :title="t('canvas.mirror_vertical')" :aria-label="t('canvas.mirror_vertical')"><Icon name="flip-vertical" :size="16" /></button>
           </div>
+          <div class="anchor-wrapper"></div>
         </section>
-        <div class="palette-tools-group">
-          <div class="palette-picker-row">
-            <button type="button" class="btn-paint-tool" data-paint-tool="picker" aria-pressed="false" :title="t('canvas.picker')" :aria-label="t('canvas.picker')"><Icon name="pipette" :size="16" /></button>
-          </div>
-          <div class="palette-wrapper"></div>
-        </div>
       </div>
     </div>
   </div>

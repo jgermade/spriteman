@@ -36,11 +36,12 @@ describe('picking a layer under a point', () => {
     projectService.selectLayer(hidden);
     projectService.setPixels(0, [{ x: 2, y: 2 }], '#333333');
     projectService.toggleLayerVisibility(hidden);
-    expect(projectService.layerUnder(0, { x: 2, y: 2 })).toBe(front);
+    expect(projectService.layerUnder(0, { x: 2, y: 2 }, true)).toBe(front);
     projectService.selectLayer(front);
-    expect(projectService.layerUnder(0, { x: 2, y: 2 })).toBe(back);
+    expect(projectService.layerUnder(0, { x: 2, y: 2 }, true)).toBe(back);
     projectService.selectLayer(back);
-    expect(projectService.layerUnder(0, { x: 2, y: 2 })).toBe(front);
+    expect(projectService.layerUnder(0, { x: 2, y: 2 }, true)).toBe(front);
+    expect(projectService.layerUnder(0, { x: 2, y: 2 })).toBe(back);
     expect(projectService.layerUnder(0, { x: 9, y: 9 })).toBeNull();
   });
 });

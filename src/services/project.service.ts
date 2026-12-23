@@ -1,6 +1,7 @@
 import { $reactive, $toRaw, ReactiveDeepData } from 'jq79';
 import { decodeCel, encodeCel, EncodedCel } from '../helpers/cel.helper';
 import { parseHexColor } from '../helpers/canvas.helper';
+import { lockAxis } from '../helpers/modifier.helper';
 import { fillGaps, lassoFilter } from '../helpers/split.helper';
 import type { ImportPlan } from '../helpers/image.helper';
 import { createMorph } from '../helpers/morph.helper';
@@ -2536,14 +2537,17 @@ class ProjectService {
     return hit.sort((a, b) => (b.z_index ?? 0) - (a.z_index ?? 0))[0]?.id ?? null;
   }
 
-  /** The visible layer painted under a point, from the top; the next one down when repeated. */
-  public layerUnder(frame: number, point: Point): string | null {
+  /**
+   * The visible layer painted under a point. The active one if it is there; with `next`,
+   * the one below it, or the topmost when there is none.
+   */
+  public layerUnder(frame: number, point: Point, next = false): string | null {
     const key = `${point.x},${point.y}`;
     const hit = this.state.layers
       .filter((layer) => layer.visible !== false && this.getLayerFramePixels(layer.id, frame)?.[key])
       .sort((a, b) => (b.z_index ?? 0) - (a.z_index ?? 0));
     const current = hit.findIndex((layer) => layer.id === this.state.selectedLayerId);
-    return hit[(current + 1) % hit.length]?.id ?? null;
+    return hit[next ? (current + 1) % hit.length : Math.max(0, current)]?.id ?? null;
   }
 
   public beginPoseEdit(layerId: string, frame: number, tool: PoseTool, start: Point): boolean {
@@ -2590,7 +2594,8 @@ class ProjectService {
   }
 
   /** Follows the pointer. Only the visible frame is baked until the gesture ends. */
-  public updatePoseEdit(point: Point): void {
+  /** `constrain` turns by steps of 15 degrees, or moves along one axis. */
+  public updatePoseEdit(point: Point, constrain = false): void {
     const edit = this.poseEdit;
     if (!edit || (point.x === edit.last.x && point.y === edit.last.y)) return;
     if (!edit.touched) {
@@ -2611,13 +2616,14 @@ class ProjectService {
 
     const pose = this.poseAt(layer, edit.frame);
     if (edit.tool === 'rotate') {
-      this.writePose(layer, edit.frame, { rotation: Math.round(pose.rotation + edit.turned) });
+      this.writePose(layer, edit.frame, { rotation: constrain ? Math.round((pose.rotation + edit.turned) / 15) * 15 : Math.round(pose.rotation + edit.turned) });
     } else if (edit.tool === 'move') {
       const context = this.rigContext();
       const parent = rigParent(context, context.layers.find((l) => l.id === edit.layerId)!);
       const inverse = parent ? invert(worldMatrix(context, parent, edit.frame)) : null;
-      const dx = point.x - edit.start.x;
-      const dy = point.y - edit.start.y;
+      let dx = point.x - edit.start.x;
+      let dy = point.y - edit.start.y;
+      if (constrain) [dx, dy] = lockAxis(dx, dy);
       this.writePose(layer, edit.frame, {
         x: Math.round(pose.x + (inverse ? inverse[0] * dx + inverse[2] * dy : dx)),
         y: Math.round(pose.y + (inverse ? inverse[1] * dx + inverse[3] * dy : dy)),
