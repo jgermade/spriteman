@@ -35,7 +35,7 @@ Painting on any frame retouches the sprite everywhere it is used.
 `examples/wanderer.spritemotion.json` was made only with mouse and keyboard by
 `scripts/ui-character.mjs`, which also counts the actions
 and estimates what they would cost a person (`VIEWPORT=1440x800` for a laptop, `HANDS=mouse`
-without shortcuts). It needs Playwright and
+without shortcuts, `HANDS=keys` without the modifiers held). It needs Playwright and
 `npx vite --port 3111` running.
 
 ### Around the canvas
@@ -96,7 +96,7 @@ A flat picture blends better in parts. The **lasso** moves what you draw around 
 layer, optionally one colour only, on every frame, and filling the gap it leaves.
 `scripts/ui-demon-layers.mjs` separates the same demon into seven layers and
 draws by hand what does not blend well (the wings and first flames of the turn, and both chains),
-in 376 gestures, at least 19 minutes for a person who never misses:
+in 368 gestures, at least 19 minutes for a person who never misses:
 
 ![The demon in layers and its in-betweens](examples/demon-layers.gif)
 
@@ -104,7 +104,8 @@ in 376 gestures, at least 19 minutes for a person who never misses:
 
 `scripts/ui-hero.mjs` generates in-betweens: it traces the 6 frames of a CC0 attack by
 [ansimuz](https://opengameart.org/content/gothicvania-patreons-collection) as separate sprites
-and lets the editor fill the movement up to 21 frames (`examples/hero.spritemotion.json`).
+and lets the editor fill the movement up to 21 frames (`examples/hero.spritemotion.json`),
+in 602 gestures, at least 25 minutes for a person who never misses.
 Rigid sprites are interpolated by their poses; for the ones that change shape, such as the cape,
 **Fill in-betweens** creates the drawings between one shape and the next.
 

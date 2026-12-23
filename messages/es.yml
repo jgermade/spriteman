@@ -281,7 +281,6 @@ storage:
 
 split:
   title: Mover a otra capa con el lazo (L)
-  hint: Rodea lo que quieras mover a otra capa.
   blocked: Esta capa ya tiene articulación. Separa las partes antes de poner las articulaciones.
   target: Destino
   new_layer: Nueva capa
@@ -405,6 +404,7 @@ shortcuts:
   deselect: "Quitar la selección"
 
 hints:
+  lasso: "Rodea lo que pasa a otra capa"
   now_pan: "Arrastra para mover la vista"
   now_zoom: "Clic para acercar, Alt para alejar, o arrastra"
   now_brush-size: "Arrastra a los lados para cambiar el tamaño del pincel"

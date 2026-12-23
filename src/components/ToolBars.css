@@ -156,6 +156,15 @@
 
     .sidebar-scrollable.is-posing .rig-wrapper { order: -1; }
 
+    /* Everything on one line, or the tools would move when changing from one to another. */
+    @media (min-width: 761px) and (max-width: 1420px) {
+      .context-bar .bar-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      .context-bar .brush-size { grid-template-columns: 170px 2.4rem; }
+      .context-bar { gap: 0.35rem 0.5rem; }
+      .context-bar .brush-panel, .context-bar .split-panel { gap: 0.35rem 0.6rem; }
+      .context-bar .bar-field input { width: 50px; }
+    }
+
     @media (max-width: 760px) {
       .sidebar-docked-panel > .hierarchy-wrapper { max-height: none; }
     }

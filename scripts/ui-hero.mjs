@@ -61,6 +61,8 @@ const phase = async (name, work) => {
 
 /** Types only the values that differ from what the panel shows. */
 const pose = async (name, values) => {
+  const now = await ui.read((s, { name, frame }) => s.getPoseAt(s.state.layers.find((l) => l.name === name).id, frame), { name, frame: ui.frame });
+  await ui.nudge(name, values.x - now.x, values.y - now.y);
   await ui.selectLayer(name);
   for (const [field, value] of Object.entries(values)) {
     const input = ui.page.locator(`[data-rig="${field}"]`);

@@ -281,7 +281,6 @@ storage:
 
 split:
   title: Move to another layer with the lasso (L)
-  hint: Draw around what you want to move to another layer.
   blocked: This layer already has a joint. Separate the parts before placing joints.
   target: Destination
   new_layer: New layer
@@ -405,6 +404,7 @@ shortcuts:
   deselect: "Deselect"
 
 hints:
+  lasso: "Draw around what goes to another layer"
   now_pan: "Drag to move the view"
   now_zoom: "Click to zoom in, Alt to zoom out, or drag"
   now_brush-size: "Drag sideways to change the brush size"

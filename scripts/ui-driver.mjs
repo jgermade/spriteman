@@ -4,6 +4,7 @@
  * know where things are on screen; nothing is written through it.
  */
 import { createRequire } from 'node:module';
+import { planPaint } from './painter.mjs';
 import { printPerson, readPerson, watchPerson } from './person.mjs';
 
 const load = () => {
@@ -14,47 +15,13 @@ const load = () => {
   throw new Error('This script needs Playwright: npm install --no-save playwright');
 };
 
-const AROUND = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]];
-
-/** Splits cells into connected groups. */
-const patches = (cells, diagonal) => {
-  const left = new Map(cells.map((c) => [String(c), c]));
-  const groups = [];
-  while (left.size) {
-    const [key, first] = left.entries().next().value;
-    left.delete(key);
-    const group = [first];
-    for (const [x, y] of group) {
-      for (const [i, j] of diagonal ? AROUND : AROUND.slice(0, 4)) {
-        const next = left.get(`${x + i},${y + j}`);
-        if (next && left.delete(String(next))) group.push(next);
-      }
-    }
-    groups.push(group);
-  }
-  return groups;
-};
-
-/** One continuous pointer path over every cell of a group, never leaving it. */
-const scribble = (group) => {
-  const todo = new Set(group.map(String));
-  const path = [];
-  const visit = ([x, y]) => {
-    todo.delete(`${x},${y}`);
-    path.push([x, y]);
-    for (const [i, j] of AROUND) {
-      if (!todo.has(`${x + i},${y + j}`)) continue;
-      visit([x + i, y + j]);
-      if (todo.size) path.push([x, y]);
-    }
-  };
-  visit(group[0]);
-  return path;
-};
-
 const TOOL_KEYS = { pencil: 'b', fill: 'g', selection: 'm', lasso: 'l', joint: 'j', rotate: 'r', reach: 'h', 'move-part': 'v' };
-/** HANDS=mouse does everything by pointing, like somebody who does not know the shortcuts. */
+/**
+ * HANDS=mouse does everything by pointing, like somebody who does not know the shortcuts, and
+ * HANDS=keys uses them but not the modifiers that borrow a tool while they are held.
+ */
 const KEYS = process.env.HANDS !== 'mouse';
+const HELD = KEYS && process.env.HANDS !== 'keys';
 /** More presses in a row than this are slower than pointing. */
 const FEW = 4;
 
@@ -134,13 +101,17 @@ export class EditorDriver {
     }, [fn.toString(), arg]);
   }
 
-  async screen(point) {
-    const view = await this.page.evaluate(async () => {
+  view() {
+    return this.page.evaluate(async () => {
       const { canvasService } = await import('/services/canvas.service.ts');
       const rect = document.querySelector('.stage-canvas-full').getBoundingClientRect();
       const origin = canvasService.getArtboardOrigin(rect.width, rect.height);
       return { x: rect.left + origin.x, y: rect.top + origin.y, zoom: canvasService.getZoom() };
     });
+  }
+
+  async screen(point) {
+    const view = await this.view();
     return { x: view.x + point[0] * view.zoom, y: view.y + point[1] * view.zoom };
   }
 
@@ -212,55 +183,40 @@ export class EditorDriver {
   }
 
   /**
-   * Paints a small drawing given as rows of colour keys ('.' is empty). Large areas are
-   * outlined and flooded, small ones scribbled in one stroke, details go on top.
-   * `from` holds the rows already on the canvas, when a drawing is being changed.
+   * Paints a small drawing given as rows of colour keys ('.' is empty). `from` holds the rows
+   * of the drawing it replaces, if any. How to go about it is worked out in painter.mjs.
    */
   async paint(rows, [left, top], colors, from = []) {
-    const at = (map, x, y) => (map[y]?.[x] ?? '.') === '.' ? null : map[y][x];
-    const height = Math.max(rows.length, from.length);
-    const width = Math.max(...rows.map((r) => r.length), ...from.map((r) => r.length));
-    const cells = [];
-    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) cells.push([x, y]);
-    const changed = cells.filter(([x, y]) => at(rows, x, y) !== at(from, x, y));
-    const place = ([x, y]) => [x + left, y + top];
-
-    for (const patch of patches(changed.filter(([x, y]) => !at(rows, x, y)), true)) {
-      if (this.primary !== 'eraser') {
+    const { zoom } = await this.view();
+    // What is in the way is taken from the canvas, as anybody would see it. Where the drawing
+    // says nothing, it stays.
+    const held = await this.read((s, frame) => s.getLayerFramePixels(s.state.selectedLayerId, frame) || {}, this.frame);
+    const keys = new Map(Object.entries(colors).map(([key, color]) => [color, key]));
+    const cell = (map, x, y) => map[y]?.[x] ?? '.';
+    const [wanted, now] = [[], []];
+    for (let y = 0; y < Math.max(rows.length, from.length); y++) {
+      [wanted[y], now[y]] = [[], []];
+      for (let x = 0; x < Math.max(...rows.map((r) => r.length), ...from.map((r) => r.length)); x++) {
+        const color = held[`${x + left},${y + top}`];
+        now[y][x] = color ? keys.get(color) || color : '.';
+        wanted[y][x] = cell(rows, x, y) === '.' && cell(from, x, y) === '.' ? now[y][x] : cell(rows, x, y);
+      }
+    }
+    for (const { color, steps } of planPaint(wanted, now, zoom)) {
+      if (color) await this.colors(colors[color]);
+      else if (this.primary !== 'eraser') {
         if (KEYS) await this.press('e');
         else await this.click('.palette-swatch.eraser');
+        this.primary = 'eraser';
       }
-      this.primary = 'eraser';
-      await this.useTool('pencil');
-      await this.drag(scribble(patch).map(place).map(([x, y]) => [x + 0.5, y + 0.5]));
-    }
-
-    const solid = changed.filter(([x, y]) => at(rows, x, y));
-    const amount = {};
-    for (const [x, y] of solid) amount[at(rows, x, y)] = (amount[at(rows, x, y)] || 0) + 1;
-    const base = Object.keys(amount).sort((a, b) => amount[b] - amount[a])[0];
-    for (const patch of patches(solid, true)) {
-      const has = new Set(patch.map(String));
-      const inside = patch.filter(([x, y]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([i, j]) => has.has(`${x + i},${y + j}`)));
-      if (inside.length < 25) {
-        await this.stroke(colors[base], scribble(patch).map(place));
-        continue;
-      }
-      const inner = new Set(inside.map(String));
-      for (const edge of patches(patch.filter((c) => !inner.has(String(c))), true)) await this.stroke(colors[base], scribble(edge).map(place));
-      // A flood stops where the colour below changes, so each old colour is flooded apart.
-      const below = [...new Set(inside.map(([x, y]) => at(from, x, y)))];
-      const areas = below.flatMap((old) => patches(inside.filter(([x, y]) => at(from, x, y) === old), false));
-      for (const area of areas) {
-        await this.useTool('fill');
-        const [x, y] = place(area[0]);
-        await this.drag([[x + 0.5, y + 0.5]]);
-      }
-    }
-    for (const key of Object.keys(amount)) {
-      if (key === base) continue;
-      for (const patch of patches(solid.filter(([x, y]) => at(rows, x, y) === key), true)) {
-        await this.stroke(colors[key], scribble(patch).map(place));
+      for (const { size, stroke, flood } of steps) {
+        if (size) {
+          await this.useTool('pencil');
+          await this.brushSize(size);
+        } else {
+          await this.useTool(flood ? 'fill' : 'pencil');
+          await this.drag((stroke || [flood]).map(([x, y]) => [x + left + 0.5, y + top + 0.5]));
+        }
       }
     }
   }
@@ -301,7 +257,7 @@ export class EditorDriver {
       const at = (test) => s.state.layers.findIndex(test);
       return at((l) => l.name === wanted) - at((l) => l.id === s.state.selectedLayerId);
     }, name);
-    if (KEYS && Math.abs(steps) > FEW) {
+    if (HELD && Math.abs(steps) > FEW) {
       // Far in the list but in sight on the canvas: Ctrl and a click on it.
       const spot = await this.read((s, { wanted, frame }) => {
         const target = s.state.layers.find((l) => l.name === wanted);
@@ -402,6 +358,23 @@ export class EditorDriver {
     const { pose, point } = await this.grab(name);
     if (pose.x === x && pose.y === y) return;
     await this.drag([point, [point[0] + (x - pose.x) / 2, point[1] + (y - pose.y) / 2], [point[0] + x - pose.x, point[1] + y - pose.y]]);
+  }
+
+  /** Ctrl and a drag, whatever the tool: moves the sprite if it can be seen, and selects it. */
+  async nudge(name, dx, dy) {
+    if (!HELD || (!dx && !dy)) return;
+    const spot = await this.read((s, { wanted, frame }) => {
+      const { id } = s.state.layers.find((l) => l.name === wanted);
+      const seen = new Set(Object.keys(s.getLayerFramePixels(id, frame) || {}).filter((key) => {
+        const [x, y] = key.split(',').map(Number);
+        return s.layerUnder(frame, { x, y }) === id;
+      }));
+      return [...seen].map((key) => key.split(',').map(Number)).find(([x, y]) => seen.has(`${x + 1},${y}`) && seen.has(`${x},${y + 1}`)) || null;
+    }, { wanted: name, frame: this.frame });
+    if (!spot) return;
+    await this.page.keyboard.down('Control');
+    await this.drag([[spot[0] + 0.5, spot[1] + 0.5], [spot[0] + dx + 0.5, spot[1] + dy + 0.5]]);
+    await this.page.keyboard.up('Control');
   }
 
   /** Drags the far end of a limb to a place on the canvas. */

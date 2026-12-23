@@ -18,7 +18,7 @@
   <label class="bar-field">{{ t('rig.angle') }}<input type="number" step="5" data-rig="rotation" :value="tidy(pose.rotation)" @change="commit($event, 'rotation')" /></label>
   <label class="bar-field">X<input type="number" data-rig="x" :value="tidy(pose.x)" @change="commit($event, 'x')" /></label>
   <label class="bar-field">Y<input type="number" data-rig="y" :value="tidy(pose.y)" @change="commit($event, 'y')" /></label>
-  <span class="bar-field" role="group" :aria-label="t('rig.drawing')">{{ t('rig.drawing') }}
+  <span class="bar-field" role="group" :aria-label="t('rig.drawing')"><span class="bar-label">{{ t('rig.drawing') }}</span>
     <button type="button" class="rig-button" data-rig="drawing-prev" :aria-label="t('rig.drawing_prev')" :title="t('rig.drawing_prev')" :disabled="drawings < 2" @click="stepDrawing(-1)">‹</button>
     <output data-rig="drawing">{{ `${pose.drawing + 1} / ${drawings}` }}</output>
     <button type="button" class="rig-button" data-rig="drawing-next" :aria-label="t('rig.drawing_next')" :title="t('rig.drawing_next')" :disabled="drawings < 2" @click="stepDrawing(1)">›</button>

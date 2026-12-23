@@ -71,4 +71,15 @@ describe('morph of two drawings', () => {
       expect(beyond.filter(([, color]) => color === '#000000')).toHaveLength(0);
     }
   });
+
+  it('does not depend on the order the pixels were painted in', () => {
+    // Half of each colour: halfway, the border is exactly as deep in both.
+    const drawing = (left: number) => Object.fromEntries(Array.from({ length: 12 * 10 }, (_, i) => {
+      const [x, y] = [i % 12, Math.floor(i / 12)];
+      return [`${x + left},${y}`, x < 6 ? '#aa0000' : '#0000aa'];
+    }));
+    const backwards = (map: Record<string, string>) => Object.fromEntries(Object.entries(map).reverse());
+    const [a, b] = [drawing(0), drawing(1)];
+    for (const t of [0.25, 0.5, 0.75]) expect(createMorph(backwards(a), backwards(b))!(t)).toEqual(createMorph(a, b)!(t));
+  });
 });

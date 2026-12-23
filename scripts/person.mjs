@@ -14,7 +14,7 @@ const COST = {
   press: 0.1, key: 0.28, homing: 0.4, think: 1.2, scroll: 0.9, zoom: 2.5, file: 6,
 };
 /** Aiming at something of size `width` from `distance` pixels away. */
-const aim = (distance, width) => 0.2 + 0.15 * Math.log2(distance / Math.max(1, width) + 1);
+export const aim = (distance, width) => 0.2 + 0.15 * Math.log2(distance / Math.max(1, width) + 1);
 /** How far off each tool may land, in pixels of the drawing. */
 const TOLERANCE = { lasso: 2, selection: 2, joint: 3, rotate: 2, reach: 2, 'move-part': 2, fill: 4 };
 /** Smaller targets than this, in pixels of the screen, need zooming in first. */
@@ -107,8 +107,11 @@ export async function readPerson(page, phases) {
     };
     if (event.kind === 'press' && event.target.canvas) {
       gesture();
-      if (previous !== 'canvas') spend('deciding', COST.think / 2);
-      previous = 'canvas';
+      // Borrowing a tool with a held key is a choice, like the shortcut that does the same.
+      const name = event.held ? 'canvas held' : 'canvas';
+      if (previous !== name) spend('deciding', event.held ? COST.think : COST.think / 2);
+      previous = name;
+      if (event.held) uses.set('held key', (uses.get('held key') || 0) + 1);
       // Borrowing the eyedropper or grabbing a layer needs any point of it.
       const tolerance = (event.held ? 3 : TOLERANCE[event.tool] || 1) * event.zoom;
       if (event.held) spend('typing', COST.key);

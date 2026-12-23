@@ -164,11 +164,19 @@ const cover = (a: Box, left: number, top: number, right: number, bottom: number)
   return { ...box, width: Math.max(a.left + a.width, Math.ceil(right)) - box.left, height: Math.max(a.top + a.height, Math.ceil(bottom)) - box.top };
 };
 
+/** The same drawing gives the same in-betweens, whatever the order its pixels were painted in. */
+function inReadingOrder(drawing: PixelMap): PixelMap {
+  const points = Object.keys(drawing).map((key) => key.split(',').map(Number));
+  points.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+  return Object.fromEntries(points.map(([x, y]) => [`${x},${y}`, drawing[`${x},${y}`]]));
+}
+
 /**
  * Prepares the change from one drawing to another and returns the drawing at any point
  * of the way (0 to 1). Null when either is empty: there is no shape to go to.
  */
-export function createMorph(from: PixelMap, to: PixelMap): ((t: number) => PixelMap) | null {
+export function createMorph(first: PixelMap, second: PixelMap): ((t: number) => PixelMap) | null {
+  const [from, to] = [inReadingOrder(first), inReadingOrder(second)];
   const [a, b] = [readBox(from), readBox(to)];
   if (!a || !b) return null;
   const { sx, sy, dx, dy } = chooseFit(from, to, a, b);
@@ -187,7 +195,9 @@ export function createMorph(from: PixelMap, to: PixelMap): ((t: number) => Pixel
     for (const [color, count] of amount) if (count === most || count >= colors.length * AREA_SHARE) areas.add(color);
   }
   const shapes = ends.map(({ drawing }, i) => distanceField(spaces[i], (x, y) => drawing[`${x},${y}`] !== undefined));
-  const fields = [...areas].map((color) => ({
+  // Where two colours are as deep, the one that covers more stays.
+  const share = (color: string) => ends.reduce((sum, { amount }) => sum + (amount.get(color) || 0), 0);
+  const fields = [...areas].sort((x, y) => share(y) - share(x)).map((color) => ({
     color,
     depth: ends.map(({ drawing, amount }, i): Field => (amount.has(color)
       ? distanceField(spaces[i], (x, y) => drawing[`${x},${y}`] === color)

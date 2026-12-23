@@ -2,8 +2,8 @@
   $: options = layers || [];
 </script>
 
-<div :if="active" class="split-panel" role="group" :aria-label="t('split.title')">
-  <p class="rig-hint">{{ blocked ? t('split.blocked') : t('split.hint') }}</p>
+<p :if="active && blocked" class="rig-hint">{{ t('split.blocked') }}</p>
+<div :elseif="active" class="split-panel" role="group" :aria-label="t('split.title')">
   <label class="rig-field">{{ t('split.target') }}
     <select data-split="target" @change="onChange?.({ target: $event.target.value })">
       <option value="" :selected="!target">{{ t('split.new_layer') }}</option>
