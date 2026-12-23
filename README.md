@@ -59,6 +59,10 @@ every shortcut.
 pick; held down, it stays for picking a layer and a colour in one go. By touch, the palette button on
 the corner of the canvas opens it.
 
+`Ctrl J`, or the button on its row, duplicates a layer with what hangs from it, joints and poses
+included. A picture shows the result: drag it to place the copy. For a name with a side, such as
+`arm_near`, it offers the other one, behind and in darker colours.
+
 `Z` comes closer to what is drawn on the frame, or to the selection if there is one, and again goes
 back to the whole canvas. The canvas can have any size from 4 to 256 pixels on each side: *Other
 size…*, at the end of the list, takes `128 x 64`, or one number for a square.
@@ -143,7 +147,7 @@ UI: idle, a dash with afterimages, turning round through the front, and climbing
 
 `scripts/ui-drake.mjs` draws a four-legged drake as 18 sprites, with a tail of four pieces, and
 animates it through the UI: idle, walk, tail slam and fire (`examples/drake.spritemotion.json`).
-584 gestures, at least 22 minutes. Limbs bend to the side they are drawn with, and poses are mirrored
+529 gestures, at least 20 minutes. The far legs are copies of the near ones. Limbs bend to the side they are drawn with, and poses are mirrored
 between `near` and `far` before `front` and `back`, so `leg_front_near` swaps with `leg_front_far`.
 
 ## Animations of different sizes

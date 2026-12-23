@@ -16,6 +16,7 @@
   onFinishLayerOpacityEdit,
   onRenameLayer,
   onDeleteLayer,
+  onDuplicateLayer,
   onReorderLayer
 }" type="text/typescript">
   const _d = (module: any) => module?.default ?? module;
@@ -296,6 +297,9 @@
             <div class="layer-opacity-scale"><span>0%</span><span>100%</span></div>
           </div>
         </div>
+
+        <button class="btn-layer-action btn-layer-duplicate" :title="t('layers.duplicate_title')" :aria-label="t('layers.duplicate_title')"
+          @click.stop="onDuplicateLayer?.(layer.id)"><Icon name="copy" :size="13" /></button>
 
         <button class="btn-layer-action btn-layer-delete" :class="{ disabled: validLayers.length <= 1 }"
           :style="validLayers.length <= 1 ? 'opacity: 0.3; cursor: not-allowed;' : ''" :title="t('layers.delete_title')"

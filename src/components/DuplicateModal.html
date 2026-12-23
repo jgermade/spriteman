@@ -1,0 +1,110 @@
+<script :setup="{ t, open, source, preview, onConfirm, onClose }" type="text/typescript">
+  const _d = (module: any) => module?.default ?? module;
+  const Modal = _d(await import('./Modal.html'));
+  const { composePixelBuffer } = await import('../helpers/canvas.helper');
+  const { pixelBounds, shiftPixels } = await import('../helpers/bounds.helper');
+
+  let name = '';
+  let dx = 0;
+  let dy = 0;
+  let darken = 0;
+  let behind = true;
+  let children = true;
+  let seen: any = null;
+  /** The part of the canvas in the picture: the figure and room around it to move the copy. */
+  let shown = { left: 0, top: 0, width: 1, height: 1 };
+  const ROOM = 12;
+  let grabbed: { x: number; y: number; dx: number; dy: number } | null = null;
+
+  const options = () => ({ name, dx, dy, darken: darken / 100, behind, children });
+
+  const draw = () => {
+    const view = $self('.duplicate-preview') as HTMLCanvasElement | null;
+    if (view && source) composePixelBuffer(view, shown.width, shown.height,
+      shiftPixels(preview(options()), -shown.left, -shown.top, shown.width, shown.height));
+  };
+
+  const frameFigure = () => {
+    const box = pixelBounds([preview({ ...options(), dx: 0, dy: 0 })]) ?? { left: 0, top: 0, right: source.width, bottom: source.height };
+    const [left, top] = [Math.max(0, box.left - ROOM), Math.max(0, box.top - ROOM)];
+    shown = { left, top, width: Math.min(source.width, box.right + ROOM) - left, height: Math.min(source.height, box.bottom + ROOM) - top };
+  };
+
+  const change = (field: string, value: any) => {
+    if (field === 'dx') dx = whole(value);
+    else if (field === 'dy') dy = whole(value);
+    else if (field === 'darken') darken = parseInt(value, 10) || 0;
+    else if (field === 'place') behind = value === 'behind';
+    else if (field === 'children') children = value;
+    draw();
+  };
+
+  const whole = (value: string) => Math.max(-256, Math.min(256, Math.round(Number(value)) || 0));
+
+  /** Dragging the picture places the copy, which is what the offset is for. */
+  const grab = (e: PointerEvent) => {
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    grabbed = { x: e.clientX, y: e.clientY, dx, dy };
+  };
+  const drag = (e: PointerEvent) => {
+    if (!grabbed) return;
+    const zoom = (e.currentTarget as HTMLElement).getBoundingClientRect().width / shown.width;
+    const [x, y] = [grabbed.dx + Math.round((e.clientX - grabbed.x) / zoom), grabbed.dy + Math.round((e.clientY - grabbed.y) / zoom)];
+    if (x === dx && y === dy) return;
+    dx = x;
+    dy = y;
+    draw();
+  };
+
+  const confirm = () => onConfirm?.(options());
+  const handleKeydown = (e: KeyboardEvent) => {
+    if (e.key !== 'Enter' || (e.target as HTMLElement).tagName !== 'INPUT') return;
+    e.preventDefault();
+    confirm();
+  };
+
+  await $mounted();
+  $effect(() => {
+    if (!open || !source || source.key === seen) return;
+    seen = source.key;
+    name = source.name;
+    // The other arm or leg is the one behind; any other copy is one more of the same.
+    [dx, dy, darken, behind, children] = [4, 0, source.otherSide ? 30 : 0, source.otherSide, true];
+    frameFigure();
+    draw();
+  });
+</script>
+
+<Modal :open="open" :ariaLabel="t('duplicate.title')" :closeLabel="t('modal.close_title')" :onClose="onClose">
+  <template :slot.header>
+    <h2 class="app-dialog-title">{{ t('duplicate.title_for', { name: source?.from || '' }) }}</h2>
+  </template>
+
+  <div class="duplicate-form" @keydown="handleKeydown($event)">
+    <canvas class="duplicate-preview" :style="`--shape: ${shown.width / shown.height}`" :title="t('duplicate.preview_title')" @pointerdown="grab($event)"
+      @pointermove="drag($event)" @pointerup="grabbed = null" @pointercancel="grabbed = null"></canvas>
+    <p class="form-hint">{{ t('duplicate.preview_title') }}</p>
+    <label class="duplicate-field">{{ t('duplicate.name') }}
+      <input class="form-input" type="text" data-duplicate="name" :value="name" @input="name = $event.target.value" /></label>
+    <div class="duplicate-row">
+      <label class="duplicate-field">{{ t('duplicate.dx') }}
+        <input class="form-input" type="number" data-duplicate="dx" :value="String(dx)" @input="change('dx', $event.target.value)" /></label>
+      <label class="duplicate-field">{{ t('duplicate.dy') }}
+        <input class="form-input" type="number" data-duplicate="dy" :value="String(dy)" @input="change('dy', $event.target.value)" /></label>
+      <label class="duplicate-field">{{ t('duplicate.place') }}
+        <select class="form-select" data-duplicate="place" @change="change('place', $event.target.value)">
+          <option value="behind" :selected="behind">{{ t('duplicate.behind') }}</option>
+          <option value="front" :selected="!behind">{{ t('duplicate.front') }}</option>
+        </select></label>
+    </div>
+    <label class="duplicate-field" :title="t('duplicate.darken_title')">{{ t('duplicate.darken', { value: darken }) }}
+      <input type="range" min="0" max="80" step="5" data-duplicate="darken" :value="String(darken)" @input="change('darken', $event.target.value)" /></label>
+    <label :if="source?.children" class="paint-option"><input type="checkbox" data-duplicate="children" :checked="children" @change="change('children', $event.target.checked)" />
+      {{ t(source.children === 1 ? 'duplicate.child' : 'duplicate.children', { count: source.children }) }}</label>
+  </div>
+
+  <template :slot.footer>
+    <button class="btn-secondary" type="button" @click="onClose?.()">{{ t('modal.cancel') }}</button>
+    <button class="btn-primary" type="button" data-duplicate="confirm" @click="confirm()">{{ t('duplicate.confirm') }}</button>
+  </template>
+</Modal>

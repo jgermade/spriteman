@@ -63,3 +63,7 @@ export const parseColors = (text: string): string[] => {
   }
   return [...colors];
 };
+
+/** A `#rrggbb` colour closer to black: 0 leaves it as it is and 1 is black. */
+export const darkenColor = (color: string, amount: number): string =>
+  color.replace(/[0-9a-f]{2}/gi, (channel) => Math.round(parseInt(channel, 16) * (1 - amount)).toString(16).padStart(2, '0'));

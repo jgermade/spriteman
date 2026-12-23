@@ -393,10 +393,12 @@
     /* Attached sprites have one more button, so the room goes to the name until the row
        is in use. The space is kept free on touch screens, where nothing can hover. */
     @media (hover: hover) {
+      .layer-item:not(:hover):not(:focus-within):not(.active) .btn-layer-duplicate,
       .layer-item.is-child:not(:hover):not(:focus-within):not(.active) .btn-layer-delete,
-      .layer-item.is-child:not(:hover):not(:focus-within):not(.active) .layer-opacity-select svg {
+      .layer-item.is-child .layer-opacity-select svg {
         display: none;
       }
+      .layer-item.is-child .layer-actions { gap: 0.15rem; }
     }
 
     .layer-item.is-child { margin-left: 0.7rem; }

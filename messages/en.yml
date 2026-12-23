@@ -124,6 +124,23 @@ layers:
   move_up_title: "Move layer up (raise z-index)"
   move_down_title: "Move layer down (lower z-index)"
   delete_title: Delete layer
+  duplicate_title: "Duplicate layer (Ctrl J)"
+
+duplicate:
+  title: Duplicate layer
+  title_for: "Duplicate {name}"
+  preview_title: Drag the picture to place the copy
+  name: Name
+  dx: Move X
+  dy: Move Y
+  place: Place
+  behind: Behind
+  front: In front
+  darken: "Darker: {value}%"
+  darken_title: The new colours are added to the palette of the project
+  child: With the layer that hangs from it
+  children: "With the {count} layers that hang from it"
+  confirm: Duplicate
 
 inspector:
   title: Layer Inspector
@@ -380,6 +397,7 @@ export:
   save_failed: The project could not be saved.
 
 shortcuts:
+  duplicate: "Duplicate layer"
   menu: "Colors and layers next to the pointer; hold it to pick several"
   title: "Keyboard shortcuts"
   draw: "Draw"

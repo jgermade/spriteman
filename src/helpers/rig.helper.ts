@@ -628,11 +628,20 @@ const SIDES: Array<[string, string]> = [
 
 /** `arm_front` -> `arm_back`. Null when the name carries no side. */
 export function oppositeName(name: string): string | null {
-  const words = name.toLowerCase().split(/([\s_.-]+)/);
+  return otherSideName(name)?.toLowerCase() ?? null;
+}
+
+/** The same, keeping the capitals: `Pierna Izq` -> `Pierna Der`. */
+export function otherSideName(name: string): string | null {
+  const words = name.split(/([\s_.-]+)/);
   for (const [a, b] of SIDES) {
-    const at = words.findIndex((word) => word === a || word === b);
+    const at = words.findIndex((word) => [a, b].includes(word.toLowerCase()));
     if (at === -1) continue;
-    words[at] = words[at] === a ? b : a;
+    const word = words[at];
+    const other = word.toLowerCase() === a ? b : a;
+    if (word !== word.toLowerCase()) {
+      words[at] = word.length > 1 && word === word.toUpperCase() ? other.toUpperCase() : other[0].toUpperCase() + other.slice(1);
+    } else words[at] = other;
     return words.join('');
   }
   return null;

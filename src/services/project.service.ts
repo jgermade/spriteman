@@ -14,6 +14,7 @@ import {
   invert,
   LayerRig,
   oppositeName,
+  otherSideName,
   Point,
   Pose,
   PoseEasing,
@@ -34,7 +35,7 @@ import {
 } from '../helpers/rig.helper';
 import { composeArc, composeTrail, SweepSample } from '../helpers/trail.helper';
 import { feetPoint, pixelBounds, resizeShift, shiftPixels } from '../helpers/bounds.helper';
-import { parseColors } from '../helpers/palette.helper';
+import { darkenColor, parseColors, PIXEL_ART_PALETTE } from '../helpers/palette.helper';
 /**
  * Project document state management service.
  */
@@ -151,6 +152,18 @@ export interface ProjectState {
   rawJson: string;
 }
 
+export interface DuplicateOptions {
+  name: string;
+  dx: number;
+  dy: number;
+  /** From 0, the same colours, to 1, black. */
+  darken: number;
+  /** Behind the layer and what it hangs from, or in front of them. */
+  behind: boolean;
+  /** Copies what hangs from it too. */
+  children: boolean;
+}
+
 type ProjectListener = (state: ProjectState) => void;
 
 /**
@@ -218,6 +231,9 @@ const isEmpty = (map: object | null | undefined): boolean => {
   for (const _ in $toRaw(map ?? {})) return false;
   return true;
 };
+
+const darkenPixels = (map: PixelMap, amount: number): PixelMap =>
+  (amount > 0 ? Object.fromEntries(Object.entries(map).map(([key, color]) => [key, darkenColor(color, amount)])) : map);
 
 const samePixels = (a: PixelMap, b: PixelMap): boolean => {
   let count = 0;
@@ -1412,6 +1428,140 @@ class ProjectService {
     this.updateJson();
     this.notify();
     return true;
+  }
+
+  /** The layers a copy takes, from back to front. */
+  private layersToDuplicate(layerId: string, children: boolean): LayerData[] {
+    const ids = children ? rigSubtree(this.rigContext().layers, layerId) : new Set([layerId]);
+    return this.state.layers.filter((l) => ids.has(l.id));
+  }
+
+  /** Where the copy goes in the list: next to the layer and to the one it hangs from. */
+  private duplicatePlace(layerId: string, copied: LayerData[], behind: boolean): number {
+    const parentId = this.state.layers.find((l) => l.id === layerId)?.parent_id;
+    const places = this.state.layers.flatMap((l, i) => (l.id === parentId || copied.includes(l) ? [i] : []));
+    return behind ? Math.min(...places) : Math.max(...places) + 1;
+  }
+
+  /** The name of the other side if there is one and it is free, or else the same one with a number. */
+  private duplicateName(name: string, taken: Set<string>): string {
+    const other = otherSideName(name);
+    if (other && !taken.has(other.toLowerCase())) return other;
+    const stem = name.replace(/[ _]\d+$/, '');
+    const joint = name.includes(' ') || !name.includes('_') ? ' ' : '_';
+    for (let i = 2; ; i++) if (!taken.has(`${stem}${joint}${i}`.toLowerCase())) return `${stem}${joint}${i}`;
+  }
+
+  private takenNames(): Set<string> {
+    return new Set(this.state.layers.map((l) => l.name.toLowerCase()));
+  }
+
+  /** What to offer for a copy of a layer: its name and how many layers hang from it. */
+  public planDuplicate(layerId: string): { name: string; children: number; otherSide: boolean } | null {
+    const layer = this.state.layers.find((l) => l.id === layerId);
+    if (!layer) return null;
+    const name = this.duplicateName(layer.name, this.takenNames());
+    return { name, children: this.layersToDuplicate(layerId, true).length - 1, otherSide: name === otherSideName(layer.name) };
+  }
+
+  /** The frame as it would look with the copy, without making it. */
+  public previewDuplicate(layerId: string, frame: number, options: DuplicateOptions): PixelMap {
+    const context = this.rigContext();
+    const { canvas_width: width, canvas_height: height } = this.state.meta;
+    const copied = this.layersToDuplicate(layerId, options.children);
+    const source = context.layers.find((l) => l.id === layerId);
+    const parent = source?.rig && rigParent(context, source);
+    let { dx, dy } = options;
+    if (parent) {
+      // The offset turns with what the layer hangs from.
+      const matrix = worldMatrix(context, parent, frame);
+      const [from, to] = [applyMatrix(matrix, { x: 0, y: 0 }), applyMatrix(matrix, { x: dx, y: dy })];
+      [dx, dy] = [Math.round(to.x - from.x), Math.round(to.y - from.y)];
+    }
+    const shown = (l: LayerData) => (l.visible === false ? {} : $toRaw(l.frame_pixels?.[frame] ?? {}) as PixelMap);
+    const cels = this.state.layers.map(shown);
+    cels.splice(this.duplicatePlace(layerId, copied, options.behind), 0,
+      ...copied.map((l) => darkenPixels(shiftPixels(shown(l), dx, dy, width, height), options.darken)));
+    return Object.assign({}, ...cels);
+  }
+
+  /**
+   * Copies a layer and what hangs from it, joints and poses of every clip included, for the
+   * other arm or leg. Returns the id of the copy.
+   */
+  public duplicateLayer(layerId: string, options: DuplicateOptions): string | null {
+    const copied = this.layersToDuplicate(layerId, options.children);
+    if (!copied.length) return null;
+    this.pushUndoSnapshot();
+    this.syncActiveAnimation();
+    const { dx, dy } = options;
+    const { canvas_width: width, canvas_height: height } = this.state.meta;
+    const move = <T extends { x: number; y: number }>(point: T): T => ({ ...point, x: point.x + dx, y: point.y + dy });
+    const redraw = (map: PixelMap) => darkenPixels(shiftPixels($toRaw(map) as PixelMap, dx, dy, width, height), options.darken);
+    const newId = (kind: string) => `${kind}_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+    const ids = new Map(copied.map((l) => [l.id, newId('layer')]));
+    const taken = this.takenNames();
+    const place = this.duplicatePlace(layerId, copied, options.behind);
+    const colors = new Set<string>();
+
+    const root = copied.find((l) => l.id === layerId)!;
+    const names = new Map([root, ...copied.filter((l) => l !== root)].map((layer) => {
+      const name = (layer === root && options.name.trim()) || this.duplicateName(layer.name, taken);
+      taken.add(name.toLowerCase());
+      return [layer.id, name];
+    }));
+    const copies = copied.map((layer) => {
+      const { frame_pixels: _cels, poses: _poses, groups: _groups, rig, ...rest } = $toRaw(layer) as LayerData;
+      const copy: LayerData = { ...JSON.parse(JSON.stringify(rest)), id: ids.get(layer.id)!, name: names.get(layer.id)!, frame_pixels: {} };
+      copy.parent_id = ids.get(layer.parent_id ?? '') ?? layer.parent_id;
+      if (rig) copy.rig = { ...rig, joint: move(rig.joint), drawings: rig.drawings.map(redraw) };
+      if (copy.pivot) copy.pivot = move(copy.pivot);
+      if (copy.default_transform?.pivot) copy.default_transform.pivot = move(copy.default_transform.pivot);
+      // The rest of the copy is placed relative to its first layer, which already moves.
+      if (layer === root) {
+        if (copy.default_transform) copy.default_transform = move(copy.default_transform);
+        copy.tracks?.position?.forEach((key) => { key.value = [key.value[0] + dx, key.value[1] + dy]; });
+      }
+      copy.rig?.drawings.forEach((drawing) => Object.values(drawing).forEach((color) => colors.add(color)));
+      return copy;
+    });
+
+    for (const clip of this.state.animations) {
+      for (const layer of copied) {
+        const id = ids.get(layer.id)!;
+        const poses = clip.poses?.[layer.id];
+        if (poses) clip.poses![id] = poses.map((key) => ({ ...key }));
+        if (!layer.rig && clip.cels[layer.id]) {
+          clip.cels[id] = Object.fromEntries(Object.entries(clip.cels[layer.id]).map(([frame, cel]) => [frame, redraw(cel)]));
+          Object.values(clip.cels[id]).forEach((cel) => Object.values(cel).forEach((color) => colors.add(color)));
+        }
+        const groups = clip.layer_groups?.[layer.id];
+        if (groups) {
+          clip.layer_groups![id] = groups.map((group) => ({
+            ...group,
+            id: newId('group'),
+            layer_id: id,
+            pivot: group.pivot && move(group.pivot),
+            reference_points: group.reference_points?.map((ref) => ({ ...ref, start: move(ref.start), end: move(ref.end) })),
+          }));
+        }
+      }
+    }
+
+    // Darker colours are new ones, and somebody will want to go on painting with them.
+    if (options.darken > 0) {
+      const fresh = [...colors].filter((color) => !PIXEL_ART_PALETTE.includes(color) && !this.state.colors.includes(color));
+      if (fresh.length) this.state.colors = [...this.state.colors, ...fresh];
+    }
+    const layers = [...this.state.layers];
+    layers.splice(place, 0, ...copies);
+    layers.forEach((l, i) => { l.z_index = i; });
+    this.state.layers = layers;
+    this.state.selectedLayerId = ids.get(layerId)!;
+    this.loadClip(this.state.animations.find((clip) => clip.id === this.state.activeAnimationId)!);
+    this.updateJson();
+    this.notify();
+    return this.state.selectedLayerId;
   }
 
   /**

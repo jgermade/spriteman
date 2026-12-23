@@ -9,13 +9,12 @@ import { EditorDriver } from './ui-driver.mjs';
 
 const [output = 'drake.spritemotion.json', url = 'http://localhost:3111/'] = process.argv.slice(2);
 const COLORS = {
-  p: '#5b3a8c', l: '#8a62c9', d: '#37215c', q: '#442a6b', c: '#e8b36a', s: '#f2c14e', y: '#fff275', k: '#160f24', w: '#f3ead2',
+  p: '#5b3a8c', l: '#8a62c9', d: '#37215c', c: '#e8b36a', s: '#f2c14e', y: '#fff275', k: '#160f24', w: '#f3ead2',
   1: '#fff6c2', 2: '#ffb52e', 3: '#e2491f',
 };
 
 // --- Drawings: rounded limbs lit from above, as cells of the canvas ---
 const NEAR = ['l', 'p', 'd'];
-const FAR = ['q', 'q', 'd'];
 /** A limb from one point to another, each with its thickness. */
 const limb = ([x0, y0, r0], [x1, y1, r1], [light, base, dark] = NEAR) => {
   const cells = new Map();
@@ -65,10 +64,6 @@ const PARTS = [
   ['tail_3', over(limb([23, 41, 2.8], [14, 43, 2]), [16, 36, '.s.', 'sss']), [22, 41], 'tail_2'],
   ['tail_2', over(limb([32, 39, 3.8], [23, 41, 2.8]), [25, 34, '.s.', 'sss']), [31, 39], 'tail_1'],
   ['tail_1', over(limb([42, 38, 5.2], [32, 39, 3.8]), spike(33, 32)), [41, 38], 'hips'],
-  ['leg_front_far', leg(75, false, FAR), [75, 42], 'body'],
-  ['foot_front_far', foot(75, false, FAR), [73, 50], 'leg_front_far'],
-  ['leg_back_far', leg(53, true, FAR), [53, 42], 'hips'],
-  ['foot_back_far', foot(53, true, FAR), [56, 50], 'leg_back_far'],
   ['hips', over(limb([47, 39, 7.5], [58, 38, 7]), limb([50, 45, 1.6], [60, 44, 1.6], ['c', 'c', 'c']), spike(43, 29), spike(51, 28)), [57, 38], 'body'],
   ['body', over(limb([58, 38, 7.2], [70, 37, 8]), limb([58, 44, 1.6], [72, 43, 1.8], ['c', 'c', 'c']), spike(59, 28), spike(67, 26)), [64, 38]],
   ['jaw', over(limb([90, 27, 2], [100, 28.5, 1.2], ['p', 'd', 'd']), [93, 25, 'w..w']), [89, 26], 'head'],
@@ -79,11 +74,15 @@ const PARTS = [
   ['leg_front_near', leg(69, false), [69, 42], 'body'],
   ['foot_front_near', foot(69, false), [67, 50], 'leg_front_near'],
 ];
+/** The far legs are copies of the near ones. */
+const FAR = { dx: 6, dy: 0, darken: 30 };
 /** The end of each foot, which is what gets grabbed: the claws in front and the heel behind. */
 const FEET = Object.fromEntries(PARTS.filter(([name]) => name.startsWith('foot')).map(([name, cells, joint]) => {
   const far = ([x, y]) => Math.hypot(x - joint[0], y - joint[1]);
-  return [name.slice(5), [...cells.keys()].map((key) => key.split(',').map(Number)).sort((a, b) => far(b) - far(a))[0]];
-}));
+  const [x, y] = [...cells.keys()].map((key) => key.split(',').map(Number)).sort((a, b) => far(b) - far(a))[0];
+  const leg = name.slice(5);
+  return [[leg, [x, y]], [leg.replace('near', 'far'), [x + FAR.dx, y + FAR.dy]]];
+}).flat());
 
 const flame = (length, width, wave, [left, top]) => {
   const cells = new Map();
@@ -141,10 +140,7 @@ await phase('project', async () => {
 });
 
 await phase(`drawing ${PARTS.length} sprites`, async () => {
-  const drawing = ui.phase;
   for (const [index, [name, cells]] of PARTS.entries()) {
-    // The far legs are the near ones again, in darker colours: worth knowing what they cost.
-    ui.phase = name.endsWith('_far') ? 'the same legs, far side' : drawing;
     if (index) await ui.addLayer(name); else await ui.renameLayer(0, name);
     await paint(cells);
   }
@@ -155,6 +151,10 @@ await phase('rigging', async () => {
   for (const [name, , joint, parent] of PARTS) await ui.placeJoint(name, joint, parent);
   await ui.placeJoint('fire', [100, 26], 'head');
   for (const [name, amount] of [['tail_2', 30], ['tail_3', 45], ['tail_4', 60]]) await ui.sway(name, amount);
+});
+
+await phase('the far legs, as copies', async () => {
+  for (const name of ['leg_front_near', 'leg_back_near']) await ui.duplicate(name, FAR);
 });
 
 await phase('idle (12 frames)', async () => {

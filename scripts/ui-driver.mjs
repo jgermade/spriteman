@@ -287,6 +287,21 @@ export class EditorDriver {
     await this.type('.layer-rename-input', name);
   }
 
+  /** Copies a layer and what hangs from it. Only what differs from what the dialog offers is touched. */
+  async duplicate(name, wanted = {}) {
+    await this.selectLayer(name);
+    if (KEYS) await this.press('Control+j'); else await this.click('.layer-item.active .btn-layer-duplicate');
+    await this.page.waitForSelector('dialog[open] [data-duplicate="name"]');
+    for (const field of ['name', 'dx', 'dy']) {
+      const input = this.page.locator(`[data-duplicate="${field}"]`);
+      if (wanted[field] === undefined || await input.inputValue() === String(wanted[field])) continue;
+      await input.fill(String(wanted[field]));
+      this.count();
+    }
+    if (wanted.darken !== undefined) await this.slide('[data-duplicate="darken"]', wanted.darken / 80);
+    await this.click('[data-duplicate="confirm"]');
+  }
+
   async selectLayer(name) {
     const active = await this.read((s) => s.state.layers.find((l) => l.id === s.state.selectedLayerId)?.name);
     if (active === name) return;

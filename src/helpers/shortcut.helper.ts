@@ -8,7 +8,7 @@ export type ShortcutAction =
   | { stage: 'select-all' | 'deselect' | 'pick-color' | 'pick-layer' | 'fit' }
   | { frame: number }
   | { layer: number }
-  | { command: 'eraser' | 'play' | 'help' | 'menu' };
+  | { command: 'eraser' | 'play' | 'help' | 'menu' | 'duplicate' };
 
 interface KeyPress { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; shiftKey?: boolean }
 
@@ -41,6 +41,7 @@ const WITH_CTRL: Record<string, ShortcutAction> = {
   c: { selection: 'copy' },
   x: { selection: 'cut' },
   v: { selection: 'paste' },
+  j: { command: 'duplicate' },
 };
 
 export function readShortcut(event: KeyPress): ShortcutAction | null {
@@ -65,7 +66,7 @@ export function isTyping(target: { tagName?: string; type?: string; isContentEdi
 /** What the help lists: the keys and the message that says what they do. */
 export const SHORTCUT_HELP: Array<{ title: string; items: Array<[string, string]> }> = [
   { title: 'draw', items: [['B', 'pencil'], ['E', 'eraser'], ['G', 'fill'], ['U', 'shape'], ['I', 'pick_color'], ['X', 'swap'], ['[ ]', 'size']] },
-  { title: 'move', items: [['← →', 'frame'], ['↑ ↓', 'layer'], ['Q', 'pick_layer'], ['W', 'menu'], ['Z', 'fit'], ['P', 'play'], ['+', 'add_frame']] },
+  { title: 'move', items: [['← →', 'frame'], ['↑ ↓', 'layer'], ['Q', 'pick_layer'], ['Ctrl J', 'duplicate'], ['W', 'menu'], ['Z', 'fit'], ['P', 'play'], ['+', 'add_frame']] },
   { title: 'select', items: [['M', 'selection'], ['Ctrl A', 'select_all'], ['Ctrl D', 'deselect'], ['Del', 'delete'], ['Ctrl C X V', 'clipboard'], ['L', 'lasso'], ['Ctrl Z', 'undo']] },
   { title: 'pose', items: [['J', 'joint'], ['R', 'rotate'], ['H', 'reach'], ['V', 'move_part']] },
   { title: 'held', items: [['Space', 'pan'], ['Ctrl Space', 'zoom'], ['Alt', 'pick'], ['Ctrl', 'move_layer'], ['Ctrl Alt', 'brush'], ['Shift', 'line']] },

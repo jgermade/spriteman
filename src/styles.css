@@ -20,6 +20,7 @@
 @import "./components/QuickMenu.css";
 @import "./components/SizeSelect.css";
 @import "./components/SplitPanel.css";
+@import "./components/DuplicateModal.css";
 
 :root {
   --bg: #070a10;

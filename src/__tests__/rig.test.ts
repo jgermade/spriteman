@@ -409,6 +409,62 @@ describe('rig editing', () => {
     });
   });
 
+  it('duplicates a limb with its joints and poses for the other side', () => {
+    const layer = (name: string) => projectService.state.layers.find((l) => l.name === name)!;
+    projectService.renameLayer(arm, 'Arm_near');
+    const hand = projectService.addLayer('hand_near');
+    projectService.setPixels(0, points(block(15, 19, 17, 21)), '#ff8040', hand);
+    projectService.placeJoint(hand, 0, { x: 16, y: 19 });
+    projectService.setLayerParent(hand, arm);
+    projectService.setPose(arm, 0, { rotation: 90 });
+    const first = projectService.state.activeAnimationId;
+    projectService.addAnimation('walk');
+    projectService.setPose(hand, 0, { rotation: 45 });
+    const before = projectService.getRawJson();
+
+    expect(projectService.planDuplicate(arm)).toEqual({ name: 'Arm_far', children: 1, otherSide: true });
+    const options = { name: 'Arm_far', dx: 3, dy: 1, darken: 0.5, behind: true, children: true };
+    const preview = projectService.previewDuplicate(arm, 0, options);
+    const copy = projectService.duplicateLayer(arm, options)!;
+    expect(projectService.state.selectedLayerId).toBe(copy);
+    expect(projectService.getFrameComposite(0)).toEqual(preview);
+    // In the same order, all of them behind the body they hang from.
+    const order = projectService.state.layers.map((l) => l.name);
+    expect(order.indexOf('Arm_far')).toBeLessThan(order.indexOf('hand_far'));
+    expect(order.indexOf('hand_far')).toBeLessThan(projectService.state.layers.findIndex((l) => l.id === body));
+    expect(layer('Arm_far').parent_id).toBe(body);
+    expect(layer('hand_far').parent_id).toBe(copy);
+    expect(layer('hand_far').rig!.joint).toEqual({ x: 19, y: 20 });
+    expect(new Set(Object.values(layer('hand_far').rig!.drawings[0]))).toEqual(new Set(['#804020']));
+    expect(projectService.state.colors).toContain('#804020');
+    expect(layer('hand_far').poses).toEqual(layer('hand_near').poses);
+    projectService.selectAnimation(first);
+    expect(layer('Arm_far').poses![0].rotation).toBe(90);
+
+    projectService.undo();
+    projectService.undo();
+    expect(projectService.state.layers.some((l) => l.name === 'Arm_far')).toBe(false);
+    projectService.setProjectJson(before);
+    expect(projectService.planDuplicate(body)!.otherSide).toBe(false);
+  });
+
+  it('duplicates a plain layer on every frame and counts the copies', () => {
+    const plain = projectService.addLayer('coin');
+    projectService.setPixels(0, points(block(2, 2, 3, 3)), '#ffcc00', plain);
+    projectService.setTotalFrames(2);
+    projectService.setPixels(1, points(block(4, 2, 5, 3)), '#ffcc00', plain);
+    const options = { name: '', dx: 5, dy: 0, darken: 0, behind: false, children: false };
+    const [second, third] = [projectService.duplicateLayer(plain, options)!, projectService.duplicateLayer(plain, options)!];
+    const layer = (id: string) => projectService.state.layers.find((l) => l.id === id)!;
+    const cells = (id: string, frame: number) => Object.keys(projectService.getLayerFramePixels(id, frame) || {}).sort();
+    expect([layer(second).name, layer(third).name]).toEqual(['coin 2', 'coin 3']);
+    expect(cells(second, 0)).toEqual(Object.keys(block(7, 2, 8, 3)).sort());
+    const shifted = points(projectService.getLayerFramePixels(plain, 1)!).map(({ x, y }) => `${x + 5},${y}`);
+    expect(shifted).toContain('9,2');
+    expect(cells(second, 1)).toEqual(shifted.sort());
+    expect(cells(plain, 0)).toEqual(Object.keys(block(2, 2, 3, 3)).sort());
+  });
+
   it('refuses a parent that would close a cycle and moves keys with their frames', () => {
     projectService.setLayerParent(body, arm);
     expect(projectService.state.layers.find((l) => l.id === body)!.parent_id).toBeNull();

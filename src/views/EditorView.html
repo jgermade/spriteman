@@ -26,6 +26,7 @@
   const SplitPanelComponent = _d(await import('../components/SplitPanel.html'));
   const PixelPaletteComponent = _d(await import('../components/PixelPalette.html'));
   const ProjectModalComponent = _d(await import('../components/ProjectModal.html'));
+  const DuplicateModalComponent = _d(await import('../components/DuplicateModal.html'));
   const TextModalComponent = _d(await import('../components/TextModal.html'));
   const ShortcutsModalComponent = _d(await import('../components/ShortcutsModal.html'));
   const { isTyping, readShortcut } = await import('../helpers/shortcut.helper');
@@ -83,6 +84,7 @@
   let textModal: any;
   let exportModal: any;
   let importModal: any;
+  let duplicateModal: any;
   let shortcutsModal: any;
   let colorBeforeEraser = '#000000';
   let splitPanel: any;
@@ -139,6 +141,16 @@
     projectService.finishLayerOpacityEdit();
     animationService.reloadProject(projectService.getEngineJson());
     saveCurrentProject();
+  };
+
+  const askDuplicate = (layerId: string | null) => {
+    const plan = layerId && projectService.planDuplicate(layerId);
+    if (!plan || !duplicateModal?.data) return;
+    const { layers } = projectService.getState();
+    duplicateModal.data.source = {
+      ...plan, key: Date.now(), id: layerId, from: layers.find((l: any) => l.id === layerId)?.name, width: canvasWidth, height: canvasHeight,
+    };
+    duplicateModal.data.open = true;
   };
 
   const closeTextModal = () => {
@@ -278,6 +290,7 @@
       const next = layers[layers.findIndex((layer: any) => layer.id === selectedLayerId) + action.layer];
       if (next) hierarchyTree?.data?.onSelectLayer?.(next.id);
     } else if (action.command === 'menu') openQuickMenu();
+    else if (action.command === 'duplicate') askDuplicate(projectService.getState().selectedLayerId);
     else if (action.command === 'help') shortcutsModal.data.open = true;
     else if (action.command === 'play') frameStrip?.data?.onTogglePlay?.();
     else if (action.command === 'eraser' && pixelPalette?.data) {
@@ -1338,6 +1351,7 @@
         saveCurrentProject();
       }
     },
+    onDuplicateLayer: (layerId: string) => askDuplicate(layerId),
     onTogglePivotMode: () => {
       // Legacy HierarchyTree pivot toggle no longer used
     },
@@ -1776,6 +1790,24 @@
     },
   });
 
+  duplicateModal = DuplicateModalComponent.mount(root.querySelector('.duplicate-modal-wrapper'), {
+    t,
+    open: false,
+    source: null,
+    preview: (options: any) => projectService.previewDuplicate(duplicateModal.data.source.id, selectedFrameIndex, options),
+    onConfirm: (options: any) => {
+      duplicateModal.data.open = false;
+      if (!projectService.duplicateLayer(duplicateModal.data.source.id, options)) return;
+      allLayersSelected = false;
+      updateLayerToolMode();
+      animationService.reloadProject(projectService.getEngineJson());
+      saveCurrentProject();
+    },
+    onClose: () => {
+      if (duplicateModal?.data) duplicateModal.data.open = false;
+    },
+  });
+
   importModal = ImportModalComponent.mount(root.querySelector('.import-modal-wrapper'), {
     t,
     open: false,
@@ -1977,6 +2009,7 @@
   <!-- Modal Container -->
   <div class="modal-wrapper"></div>
   <div class="text-modal-wrapper"></div>
+  <div class="duplicate-modal-wrapper"></div>
   <div class="export-modal-wrapper"></div>
   <div class="import-modal-wrapper"></div>
   <div class="shortcuts-modal-wrapper"></div>

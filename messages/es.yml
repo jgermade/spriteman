@@ -124,6 +124,23 @@ layers:
   move_up_title: "Subir la capa (aumentar z-index)"
   move_down_title: "Bajar la capa (reducir z-index)"
   delete_title: Borrar capa
+  duplicate_title: "Duplicar capa (Ctrl J)"
+
+duplicate:
+  title: Duplicar capa
+  title_for: "Duplicar {name}"
+  preview_title: Arrastra la imagen para colocar la copia
+  name: Nombre
+  dx: Mover X
+  dy: Mover Y
+  place: Lugar
+  behind: Detrás
+  front: Delante
+  darken: "Más oscuro: {value} %"
+  darken_title: Los colores nuevos se añaden a la paleta del proyecto
+  child: Con la capa que cuelga de ella
+  children: "Con las {count} capas que cuelgan de ella"
+  confirm: Duplicar
 
 inspector:
   title: Inspector de capa
@@ -380,6 +397,7 @@ export:
   save_failed: No se ha podido guardar el proyecto.
 
 shortcuts:
+  duplicate: "Duplicar capa"
   menu: "Colores y capas junto al puntero; mantenida, para elegir varios"
   title: "Atajos de teclado"
   draw: "Dibujar"
