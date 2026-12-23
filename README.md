@@ -59,6 +59,10 @@ every shortcut.
 pick; held down, it stays for picking a layer and a colour in one go. By touch, the palette button on
 the corner of the canvas opens it.
 
+`Z` comes closer to what is drawn on the frame, or to the selection if there is one, and again goes
+back to the whole canvas. The canvas can have any size from 4 to 256 pixels on each side: *Other
+size…*, at the end of the list, takes `128 x 64`, or one number for a square.
+
 ### Trails, dust and other effects
 
 An effect is one more sprite, attached to nothing. Leave its first drawing empty, then add
@@ -132,7 +136,7 @@ intro, jacks, wheel and wave (`examples/logo.spritemotion.json`).
 
 `scripts/ui-climber.mjs` draws an original character as 12 sprites and animates it through the
 UI: idle, a dash with afterimages, turning round through the front, and climbing
-(`examples/climber.spritemotion.json`; the wall is only in the picture). 351 gestures, at least
+(`examples/climber.spritemotion.json`; the wall is only in the picture). 352 gestures, at least
 13 and a half minutes.
 
 ## Animations of different sizes

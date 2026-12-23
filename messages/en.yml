@@ -44,6 +44,8 @@ canvas:
   mirror_vertical: Mirror vertically into empty pixels
   reset: Reset view
   reset_title: Recenter view (double click)
+  fit: "Zoom to drawing"
+  fit_title: "Closer to the drawing, or to the selection; again, the whole canvas (Z)"
   mode_controls: Canvas target and action
   layer_mode: Layer
   layer_mode_title: "Target layer instead of pixel"
@@ -275,6 +277,11 @@ tabs:
   new_title: Create or open new project
 
 sizes:
+  custom: "Other size…"
+  custom_label: "Canvas size"
+  custom_help: "Width × height, from 4 to 256. One number for a square"
+  custom_title: "Canvas size"
+  custom_wrong: "That is not a size that can be used."
   16x16: "16 × 16 (Mini)"
   24x24: "24 × 24 (Tiny)"
   32x32: "32 × 32 (Classic)"
@@ -389,6 +396,7 @@ shortcuts:
   frame: "Frame"
   layer: "Layer"
   pick_layer: "Layer under the pointer; again for the one below"
+  fit: "Closer to the drawing or the selection; again, the whole canvas"
   play: "Play"
   add_frame: "Add frame"
   selection: "Selection"
@@ -436,7 +444,7 @@ hints:
   shape: "Shift: regular • Ctrl: from the center • Space: move it"
   rotate: "Shift: steps of 15°"
   move: "Shift: one axis"
-  common: "Alt: color • Ctrl: layer • Space: pan • W: menu • ?: help"
+  common: "Alt: color • Ctrl: layer • Space: pan • W: menu • Z: zoom • ?: help"
 
 quick:
   title: "Colors and layers"

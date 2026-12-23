@@ -13,6 +13,7 @@
   const _d = (module: any) => module?.default ?? module;
   const Modal = _d(await import('./Modal.html'));
   const Icon = _d(await import('./Icon.html'));
+  const SizeSelect = _d(await import('./SizeSelect.html'));
 
   let projectName = 'sprite_character_1';
   let canvasSize = '64x64';
@@ -21,6 +22,7 @@
   $: standardSizes = sizes || [];
 
   const handleCreate = () => {
+    if (!canvasSize) return;
     const name = projectName.trim() || 'pixel_sprite';
     const [w, h] = canvasSize.split('x').map(Number);
     const speed = parseInt(fps, 10) || 12;
@@ -86,18 +88,7 @@
 
         <div class="form-group">
           <label class="form-label">{{ t('modal.canvas_size') }}</label>
-          <select
-            id="select-project-size"
-            class="form-select"
-            :value="canvasSize"
-            @change="canvasSize = $event.target.value"
-          >
-            <option
-              :each="p in standardSizes"
-              :key="p.labelKey"
-              :value="`${p.width}x${p.height}`"
-            >{{ t(p.labelKey) }}</option>
-          </select>
+          <SizeSelect id="select-project-size" :className="'form-select'" :t="t" :sizes="standardSizes" :current="canvasSize" :onChange="(size) => { canvasSize = size; }" />
           <span class="form-hint">{{ t('modal.create_hint') }}</span>
         </div>
 
@@ -139,7 +130,7 @@
   </div>
 
   <template :slot.footer>
-    <button :if="currentTab === 'new' || !currentTab" id="btn-create-project" class="btn-primary" @click="handleCreate">
+    <button :if="currentTab === 'new' || !currentTab" id="btn-create-project" class="btn-primary" :disabled="!canvasSize" @click="handleCreate">
       <Icon name="sparkles" :size="15" />{{ t('modal.create_button') }}
     </button>
     <div :else class="external-actions">

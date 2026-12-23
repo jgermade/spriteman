@@ -35,7 +35,7 @@
   const ProjectTabsComponent = _d(await import('../components/ProjectTabs.html'));
   const WelcomeScreenComponent = _d(await import('../components/WelcomeScreen.html'));
 
-  const { STANDARD_PIXEL_SIZES, PIXEL_ART_PALETTE } = await import('../helpers/palette.helper');
+  const { formatSize, parseSize, STANDARD_PIXEL_SIZES, PIXEL_ART_PALETTE } = await import('../helpers/palette.helper');
   const { MAX_IMAGE_SIDE } = await import('../helpers/image.helper');
   const { buildGif } = await import('../helpers/gif.helper');
   const { buildZip } = await import('../helpers/zip.helper');
@@ -63,6 +63,9 @@
   let saveButtonText = t('app.save');
 
   $: currentSizeValue = `${canvasWidth || 64}x${canvasHeight || 64}`;
+  // A size of its own is listed too, or the field would look empty.
+  $: sizeOptions = STANDARD_PIXEL_SIZES.some((size: any) => size.width === canvasWidth && size.height === canvasHeight)
+    ? STANDARD_PIXEL_SIZES : [...STANDARD_PIXEL_SIZES, { labelKey: 'current', width: canvasWidth || 64, height: canvasHeight || 64 }];
   $: currentSaveText = saveButtonText || t('app.save');
 
   let canvasStage: any;
@@ -614,7 +617,32 @@
 
   const handleCanvasSizeChange = (e: Event) => {
     const select = e.target as HTMLSelectElement;
-    const [width, height] = select.value.split('x').map(Number);
+    const { value } = select;
+    // The list shows the size there is until another one is applied.
+    select.value = `${canvasWidth}x${canvasHeight}`;
+    if (value === 'custom') askCanvasSize();
+    else changeCanvasSize(value.split('x').map(Number) as [number, number]);
+  };
+
+  const askCanvasSize = (typed = formatSize(canvasWidth, canvasHeight), wrong = false): void => {
+    openTextModal({
+      title: t('sizes.custom_title'),
+      message: wrong ? t('sizes.custom_wrong') : undefined,
+      inputLabel: t('sizes.custom_help'),
+      inputValue: typed,
+      showInput: true,
+      showCancel: true,
+      onConfirm: (text) => {
+        const size = parseSize(text);
+        if (size) changeCanvasSize([size.width, size.height]);
+        else askCanvasSize(text, true);
+      },
+    });
+    requestAnimationFrame(() => root.querySelector<HTMLInputElement>('.text-modal-wrapper input')?.select());
+  };
+
+  const changeCanvasSize = ([width, height]: [number, number]): void => {
+    if (width === canvasWidth && height === canvasHeight) return;
     const resize = () => {
       projectService.setCanvasSize(width, height);
       canvasService.setCanvasSize(width, height);
@@ -627,7 +655,6 @@
       resize();
       return;
     }
-    select.value = `${canvasWidth}x${canvasHeight}`;
     openTextModal({
       title: t('settings.crop_title', { size: `${width} × ${height}` }),
       message: t('settings.crop_message', { names: cropped.join(', ') }),
@@ -1828,8 +1855,9 @@
     <div class="topbar-center">
       <select :if="hasActiveProject" id="topbar-size-badge" class="badge-tag topbar-select"
         :value="currentSizeValue" :title="t('settings.canvas_size')" @change="handleCanvasSizeChange">
-        <option :each="preset in STANDARD_PIXEL_SIZES" :key="preset.labelKey"
-          :value="`${preset.width}x${preset.height}`">{{ preset.width }} × {{ preset.height }} px</option>
+        <option :each="preset in sizeOptions" :key="`${preset.width}x${preset.height}`"
+          :value="`${preset.width}x${preset.height}`" :selected="`${preset.width}x${preset.height}` === currentSizeValue">{{ preset.width }} × {{ preset.height }} px</option>
+        <option value="custom">{{ t('sizes.custom') }}</option>
       </select>
       <select :if="hasActiveProject" id="topbar-fps-badge" class="badge-tag topbar-select"
         :value="String(fps || 12)" :title="t('settings.fps')" @change="handleFpsChange">

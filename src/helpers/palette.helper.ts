@@ -19,6 +19,19 @@ export const STANDARD_PIXEL_SIZES: CanvasSizePreset[] = [
   { labelKey: 'sizes.256x256', width: 256, height: 256 },
 ];
 
+export const MIN_CANVAS = 4;
+export const MAX_CANVAS = Math.max(...STANDARD_PIXEL_SIZES.map((size) => size.width));
+
+export const formatSize = (width: number, height: number): string => `${width} × ${height}`;
+
+/** Reads `96x64`, `96 × 64`, `96 64` or just `96` for a square. Null if it is not a size that can be used. */
+export function parseSize(text: string): { width: number; height: number } | null {
+  const match = /^\s*(\d+)(?:\s*[x×*,\s]\s*(\d+))?\s*(?:px)?\s*$/i.exec(text);
+  if (!match) return null;
+  const [width, height] = [Number(match[1]), Number(match[2] ?? match[1])];
+  return [width, height].every((side) => side >= MIN_CANVAS && side <= MAX_CANVAS) ? { width, height } : null;
+}
+
 /**
  * Curated 32-color pixel art palette (harmonious tones for retro characters & games).
  */

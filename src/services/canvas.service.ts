@@ -11,6 +11,7 @@
  * The drawing context is expected to be scaled by `devicePixelRatio` by the caller, so
  * every coordinate here is in CSS pixels.
  */
+import type { Bounds } from '../helpers/bounds.helper';
 import { BrushSettings, normalizeBrush } from '../helpers/brush.helper';
 import {
   buildClusterOutline,
@@ -410,6 +411,27 @@ class CanvasService {
     this.zoom = Math.max(MIN_ZOOM, Math.min(fitZoom, 24)) || 6;
     this.panX = 0;
     this.panY = 0;
+    this.emitZoom();
+    this.notify();
+  }
+
+  /**
+   * Brings part of the canvas closer, with some room around it to work. When it is already
+   * there, or it would not get any closer, goes back to the whole canvas.
+   */
+  public toggleFit(area: Bounds | null, viewportWidth: number, viewportHeight: number): void {
+    const [zoom, panX, panY] = [this.zoom, this.panX, this.panY];
+    this.resetView(viewportWidth, viewportHeight);
+    if (!area) return;
+    const room = Math.max(3, Math.round(Math.max(area.right - area.left, area.bottom - area.top) * 0.2));
+    const [left, top] = [Math.max(0, area.left - room), Math.max(0, area.top - room)];
+    const [right, bottom] = [Math.min(this.spriteWidth, area.right + room), Math.min(this.spriteHeight, area.bottom + room)];
+    const fit = Math.min(MAX_ZOOM, Math.floor(Math.min((viewportWidth - 24) / (right - left), (viewportHeight - 24) / (bottom - top))));
+    if (fit <= this.zoom) return;
+    const x = Math.round((this.spriteWidth / 2 - (left + right) / 2) * fit);
+    const y = Math.round((this.spriteHeight / 2 - (top + bottom) / 2) * fit);
+    if (zoom === fit && panX === x && panY === y) return;
+    [this.zoom, this.panX, this.panY] = [fit, x, y];
     this.emitZoom();
     this.notify();
   }

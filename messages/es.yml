@@ -44,6 +44,8 @@ canvas:
   mirror_vertical: Reflejar verticalmente en zonas vacías
   reset: Centrar vista
   reset_title: Recentrar la vista (doble clic)
+  fit: "Ir al dibujo"
+  fit_title: "Acerca al dibujo, o a la selección; otra vez, todo el lienzo (Z)"
   mode_controls: Objetivo y acción del canvas
   layer_mode: Capa
   layer_mode_title: "Capa en vez de píxel"
@@ -275,6 +277,11 @@ tabs:
   new_title: Crear o abrir un proyecto
 
 sizes:
+  custom: "Otro tamaño…"
+  custom_label: "Tamaño del lienzo"
+  custom_help: "Ancho × alto, de 4 a 256. Un solo número si es cuadrado"
+  custom_title: "Tamaño del lienzo"
+  custom_wrong: "Ese tamaño no se puede usar."
   16x16: "16 × 16 (Mini)"
   24x24: "24 × 24 (Diminuto)"
   32x32: "32 × 32 (Clásico)"
@@ -389,6 +396,7 @@ shortcuts:
   frame: "Fotograma"
   layer: "Capa"
   pick_layer: "Capa bajo el puntero; otra vez, la de debajo"
+  fit: "Acercar al dibujo o a la selección; otra vez, todo el lienzo"
   play: "Reproducir"
   add_frame: "Añadir fotograma"
   selection: "Selección"
@@ -436,7 +444,7 @@ hints:
   shape: "Shift: regular • Ctrl: desde el centro • Espacio: moverla"
   rotate: "Shift: pasos de 15°"
   move: "Shift: un solo eje"
-  common: "Alt: color • Ctrl: capa • Espacio: desplazar • W: menú • ?: ayuda"
+  common: "Alt: color • Ctrl: capa • Espacio: desplazar • W: menú • Z: zoom • ?: ayuda"
 
 quick:
   title: "Colores y capas"

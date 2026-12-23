@@ -18,6 +18,7 @@
 @import "./components/ShortcutsModal.css";
 @import "./components/ToolBars.css";
 @import "./components/QuickMenu.css";
+@import "./components/SizeSelect.css";
 @import "./components/SplitPanel.css";
 
 :root {

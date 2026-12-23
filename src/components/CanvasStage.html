@@ -29,6 +29,7 @@
   activeLayerName
 }" type="text/typescript">
   const { getFloodFillPixels, getShapePixels, getTouchDistance, getTouchMidpoint, parsePixelKey } = await import('../helpers/canvas.helper');
+  const { pixelBounds } = await import('../helpers/bounds.helper');
   const { BrushStroke, stampPixels } = await import('../helpers/brush.helper');
   const {
     combineSelection, constrainShape, isSelected, lockAxis, readGesture, selectionEdges, shiftSelection, snapAngle,
@@ -303,6 +304,14 @@
 
     const handleResetView = () => {
       canvasService.resetView(cssWidth, cssHeight);
+    };
+
+    /** The selection if there is one, otherwise what is drawn on this frame. */
+    const handleFit = () => {
+      const area = activeTool === 'selection' && selection
+        ? { left: selection.left, top: selection.top, right: selection.right + 1, bottom: selection.bottom + 1 }
+        : pixelBounds([canvasService.getFramePixels()]);
+      canvasService.toggleFit(area, cssWidth, cssHeight);
     };
 
     const previewStroke = ({ add, remove }: { add: Array<{ x: number; y: number }>; remove: Array<{ x: number; y: number }> }) => {
@@ -1060,6 +1069,10 @@
       handleResetView();
     }, listen);
 
+    root.querySelector('.btn-fit-view')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      handleFit();
+    }, listen);
     const resetBtn = root.querySelector('.btn-reset-view');
     if (resetBtn) {
       resetBtn.addEventListener('click', (e) => {
@@ -1161,6 +1174,8 @@
       } else if (command === 'deselect') {
         selection = null;
         requestPaint();
+      } else if (command === 'fit') {
+        handleFit();
       } else if (pixel && command === 'pick-color') {
         const picked = canvasService.getFramePixels()[`${pixel.x},${pixel.y}`];
         if (picked) onPickColor?.(picked);
@@ -1221,6 +1236,7 @@
       <span class="hud-zoom-badge">{{ Math.round(curZoom) }}x</span>
       <span :if="activeLayerName" class="hud-zoom-badge hud-layer" :title="t('canvas.active_layer')">{{ activeLayerName }}</span>
       <button class="btn-hud-tool btn-reset-view" :title="t('canvas.reset_title')">{{ t('canvas.reset') }}</button>
+      <button class="btn-hud-tool btn-fit-view" :title="t('canvas.fit_title')">{{ t('canvas.fit') }}</button>
     </div>
   </div>
   <div :if="!!hintGesture" class="hud-hint is-held">{{ t(`hints.now_${hintGesture}`) + (hintLayer ? ` · ${hintLayer}` : '') }}</div>

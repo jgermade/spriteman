@@ -4,7 +4,7 @@
  */
 import type { PixelMap } from './cel.helper';
 import { pixelBounds, shiftPixels, type Bounds } from './bounds.helper';
-import { STANDARD_PIXEL_SIZES } from './palette.helper';
+import { MAX_CANVAS, STANDARD_PIXEL_SIZES } from './palette.helper';
 
 export interface Raster { width: number; height: number; data: Uint8ClampedArray }
 
@@ -32,7 +32,7 @@ export interface ImportPlan {
   cropped: boolean;
 }
 
-export const MAX_CANVAS = Math.max(...STANDARD_PIXEL_SIZES.map((size) => size.width));
+export { MAX_CANVAS };
 /** Longest side of a picture that is accepted at all. */
 export const MAX_IMAGE_SIDE = 16384;
 const MIN_CELL = 8;

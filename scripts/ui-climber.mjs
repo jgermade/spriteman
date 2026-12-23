@@ -15,7 +15,7 @@ const COLORS = {
 /** Afterimages: the newest and the oldest. */
 const GHOST = ['#8ef0ff', '#34548f'];
 /** The character is drawn around x 32 with the floor at y 56, and stands in the middle. */
-const at = (x, y) => [x + 32, y + 56];
+const at = (x, y) => [x + 32, y + 4];
 
 const HEAD = [
   '.o.....o....',
@@ -96,7 +96,7 @@ const pose = async (name, values) => {
 };
 
 await phase('project', async () => {
-  await ui.createProject('climber', '128x128', 12);
+  await ui.createProject('climber', '128x64', 12);
   await ui.addColors([...Object.values(COLORS), ...GHOST]);
 });
 

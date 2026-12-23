@@ -100,7 +100,12 @@ export class EditorDriver {
 
   async createProject(name, size, fps) {
     await this.page.fill('#welcome-input-name', name);
-    await this.page.selectOption('#welcome-select-size', size);
+    if (await this.page.locator(`#welcome-select-size option[value="${size}"]`).count()) await this.page.selectOption('#welcome-select-size', size);
+    else {
+      await this.page.selectOption('#welcome-select-size', 'custom');
+      await this.page.fill('[data-size="custom"]', size);
+      this.count();
+    }
     await this.page.selectOption('#welcome-select-fps', String(fps));
     this.count(3);
     await this.click('#welcome-btn-create');
@@ -128,6 +133,22 @@ export class EditorDriver {
   async screen(point) {
     const view = await this.view();
     return { x: view.x + point[0] * view.zoom, y: view.y + point[1] * view.zoom };
+  }
+
+  /** Brings closer what is drawn on this frame. */
+  zoomToDrawing() {
+    this.closer = true;
+    return KEYS ? this.press('z') : this.click('.btn-fit-view');
+  }
+
+  /** Goes back to the whole canvas if some place is out of sight. */
+  async inSight(points) {
+    const inside = async () => {
+      const box = await this.page.locator('.stage-canvas-full').boundingBox();
+      const places = await Promise.all(points.map((point) => this.screen(point)));
+      return places.every(({ x, y }) => x > box.x && y > box.y && x < box.x + box.width && y < box.y + box.height);
+    };
+    for (let i = 0; i < 2 && !await inside(); i++) await this.zoomToDrawing();
   }
 
   // --- Painting ---
@@ -175,6 +196,7 @@ export class EditorDriver {
       const [from, to] = [points[i - 1], points[i + 1]];
       return !from || !to || x - from[0] !== to[0] - x || y - from[1] !== to[1] - y;
     });
+    if (this.closer) await this.inSight(corners);
     const path = [];
     for (const point of corners) path.push(await this.screen(point));
     await this.page.mouse.move(path[0].x, path[0].y);
