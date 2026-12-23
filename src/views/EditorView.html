@@ -1399,9 +1399,9 @@
     },
     trailNewest: '#000000',
     trailOldest: '#ffffff',
-    onTrail: (count: number, colors: string[]) => {
+    onTrail: (count: number, colors: string[], arc: number) => {
       const selectedId = projectService.getState().selectedLayerId;
-      if (selectedId) projectService.addTrail(selectedId, selectedFrameIndex, count, [...colors]);
+      if (selectedId) projectService.addTrail(selectedId, selectedFrameIndex, count, [...colors], arc);
       afterRigChange();
     },
     onSetSymmetric: (on: boolean) => projectService.setSymmetric(on),

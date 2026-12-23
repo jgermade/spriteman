@@ -110,6 +110,7 @@ await phase('drawing 12 sprites', async () => {
 await phase('rigging', async () => {
   for (const [name, , , joint, parent] of PARTS) await ui.placeJoint(name, at(...joint), parent);
   await ui.selectLayer('head');
+  await ui.button('keep-size');
   await ui.button('drawing-add');
   await ui.paint(HEAD_FRONT, at(27, 28), COLORS, HEAD);
   await ui.button('drawing-prev');
@@ -192,10 +193,10 @@ await phase('turn (9 frames)', async () => {
   await ui.button('copy');
   await ui.goTo(6);
   await ui.button('paste');
-  // Through the front, narrower. The head keeps its width and shows the face.
+  // Through the front, narrower. The head keeps its size and shows the face.
   await ui.goTo(3);
   await pose('body', { scale_x: 60, y: 2 });
-  await pose('head', { scale_x: 165 });
+  await ui.selectLayer('head');
   await ui.button('drawing-next');
   await ui.reach('foot_front', at(34.5, 55.5));
   await ui.reach('foot_back', at(31.5, 55.5));

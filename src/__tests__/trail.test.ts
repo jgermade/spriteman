@@ -87,4 +87,33 @@ describe('leaving a trail', () => {
     expect(projectService.getLayerFramePixels(trail, 2)).toEqual({ '20,20': '#111111' });
     expect(seen(flat)).toEqual([0, 1, 0, 0, 0, 0, 0, 0, 0, 0]);
   });
+
+  it('sweeps an arc that narrows and ends with the swing', () => {
+    // An arm of 10 pixels that turns half a circle around (16, 16) in two frames.
+    const arm = projectService.addLayer('arm');
+    projectService.setPixels(0, Array.from({ length: 10 }, (_, i) => ({ x: 16 + i, y: 16 })), '#ff0000', arm);
+    projectService.placeJoint(arm, 0, { x: 16, y: 16 });
+    projectService.setPose(arm, 2, { easing: 'linear' });
+    projectService.setPose(arm, 4, { rotation: 180 });
+    const trail = projectService.addTrail(arm, 2, 2, COLORS, 2)!;
+    const at = (frame: number) => projectService.getLayerFramePixels(trail, frame);
+    expect(seen(trail).map((count) => count > 0)).toEqual([false, false, false, true, true, true, false, false, false, false]);
+    const distances = (pixels: Record<string, string>, color: string) => Object.keys(pixels).filter((key) => pixels[key] === color)
+      .map((key) => key.split(',').map(Number)).map(([x, y]) => Math.hypot(x - 16, y - 16));
+    const whole = at(4);
+    // Clockwise on screen: it goes under the joint, without holes along the way.
+    expect(Object.keys(whole).every((key) => Number(key.split(',')[1]) >= 16)).toBe(true);
+    for (let angle = 5; angle < 175; angle += 5) {
+      const [x, y] = [16.5 + Math.cos(angle * Math.PI / 180) * 9, 16.5 + Math.sin(angle * Math.PI / 180) * 9];
+      expect(whole[`${Math.floor(x)},${Math.floor(y)}`]).toBeDefined();
+    }
+    expect(Math.min(...distances(whole, COLORS[0]))).toBeLessThan(Math.min(...distances(whole, COLORS[2])));
+    expect(distances(at(5), COLORS[0])).toEqual([]);
+  });
+
+  it('has no arc for a layer that does not turn', () => {
+    const flat = projectService.addLayer('flat');
+    projectService.setPixels(1, [{ x: 20, y: 20 }], '#00ff00', flat);
+    expect(projectService.addTrail(flat, 1, 1, COLORS, 2)).toBeNull();
+  });
 });

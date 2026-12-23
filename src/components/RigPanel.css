@@ -30,6 +30,8 @@
       align-items: center;
     }
 
+    .rig-trail-shape { grid-column: 1 / -1; }
+
     .rig-trail-colors {
       display: flex;
       height: 18px;

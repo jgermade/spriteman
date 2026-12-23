@@ -24,13 +24,14 @@ import {
   rigSubtree,
   samplePose,
   currentBend,
+  jointCentre,
   limbTip,
   solveReach,
   SwayTable,
   unbakeEdit,
   worldMatrix,
 } from '../helpers/rig.helper';
-import { composeTrail } from '../helpers/trail.helper';
+import { composeArc, composeTrail, SweepSample } from '../helpers/trail.helper';
 import { feetPoint, pixelBounds, resizeShift, shiftPixels } from '../helpers/bounds.helper';
 import { parseColors } from '../helpers/palette.helper';
 /**
@@ -185,6 +186,7 @@ export interface RigView {
   /** There is something here to leave a trail, and a later frame to show it on. */
   canTrail: boolean;
   sway: number;
+  keepSize: boolean;
   bend: 1 | -1;
   /** Name of the part on the other side, when there is one. */
   opposite: string | null;
@@ -2280,7 +2282,7 @@ class ProjectService {
     this.finishRigChange();
   }
 
-  public setRigOptions(layerId: string, options: { sway?: number; bend?: 1 | -1 }): void {
+  public setRigOptions(layerId: string, options: { sway?: number; bend?: 1 | -1; keepSize?: boolean }): void {
     const layer = this.state.layers.find((l) => l.id === layerId);
     if (!layer?.rig) return;
     this.pushUndoSnapshot();
@@ -2475,9 +2477,10 @@ class ProjectService {
   /**
    * Leaves afterimages of a sprite, and of everything that hangs from it, on their own layer
    * right behind. `count` frames from `frame` on leave one, and each lasts one frame per
-   * colour. Doing it again from the same frame replaces what was there.
+   * colour. Doing it again from the same frame replaces what was there. With `arc`, it is the
+   * area swept by the movement instead, which goes away in that many frames.
    */
-  public addTrail(layerId: string, frame: number, count: number, colors: string[]): string | null {
+  public addTrail(layerId: string, frame: number, count: number, colors: string[], arc = 0): string | null {
     const source = this.state.layers.find((l) => l.id === layerId);
     const total = Math.max(1, this.state.meta.total_frames || 1);
     const loop = this.isLooping();
@@ -2486,7 +2489,9 @@ class ProjectService {
     const images = Array.from({ length: Math.min(count, total) }, (_, i) => frame + i)
       .filter((at) => loop || at < total)
       .map((at) => ({ frame: at % total, pixels: Object.assign({}, ...parts.map((l) => this.getLayerFramePixels(l.id, at % total))) as PixelMap }));
-    const added = composeTrail(images, colors.slice(0, total), total, loop);
+    const added = arc
+      ? composeArc(this.sweep(layerId, parts, frame, loop ? Math.min(count, total) : Math.min(count, total - 1 - frame)), colors, arc, this.state.meta.canvas_width, total, loop)
+      : composeTrail(images, colors.slice(0, total), total, loop);
     if (![...added.values()].some((cel) => Object.keys(cel).length)) return null;
 
     const before = this.getRawJson();
@@ -2514,6 +2519,61 @@ class ProjectService {
     this.updateJson();
     this.notify();
     return id;
+  }
+
+  /** The places a sprite goes through from `frame` on, less than a pixel apart. */
+  private sweep(layerId: string, parts: LayerData[], frame: number, count: number): SweepSample[] {
+    const context = this.rigContext();
+    const { canvas_width: width, canvas_height: height } = this.state.meta;
+    const source = context.layers.find((l) => l.id === layerId)!;
+    const moving = context.layers.filter((l) => l.rig && parts.some((part) => part.id === l.id));
+    if (!source.rig || !moving.length) return [];
+    const points = moving.map(({ rig }) => rig!.drawings.map((drawing) => Object.keys(drawing).flatMap((key) => {
+      const [x, y] = key.split(',').map(Number);
+      // Four points for each pixel, so that a turned one leaves no holes.
+      return [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]].map(([dx, dy]) => ({ x: x + dx, y: y + dy }));
+    })));
+    const joint = jointCentre(source.rig);
+    const place = (time: number) => {
+      const at = time % context.total;
+      return {
+        joint: applyMatrix(worldMatrix(context, source, at), joint),
+        points: moving.flatMap((layer, i) => {
+          const matrix = worldMatrix(context, layer, at);
+          const { drawing } = samplePose(layer.poses, at, context.total, context.loop);
+          return (points[i][drawing] ?? points[i][0]).map((point) => applyMatrix(matrix, point));
+        }),
+      };
+    };
+    const samples: SweepSample[] = [];
+    let time = frame;
+    let step = 1 / 16;
+    let previous = place(time);
+    while (time < frame + count) {
+      // The step follows the speed of the fastest point.
+      let next = place(Math.min(time + step, frame + count));
+      const moved = () => next.points.reduce((most, point, i) => {
+        const from = previous.points[i] ?? point;
+        return Math.max(most, Math.abs(point.x - from.x), Math.abs(point.y - from.y));
+      }, 0);
+      while (moved() > 0.7 && step > 1 / 512) {
+        step /= 2;
+        next = place(Math.min(time + step, frame + count));
+      }
+      time = Math.min(time + step, frame + count);
+      if (moved() < 0.3) step = Math.min(step * 2, 1 / 16);
+      previous = next;
+      const cells = new Map<number, number>();
+      const far = next.points.map((point) => Math.hypot(point.x - next.joint.x, point.y - next.joint.y));
+      const farthest = far.reduce((most, distance) => Math.max(most, distance), 1);
+      next.points.forEach((point, i) => {
+        const [x, y] = [Math.floor(point.x), Math.floor(point.y)];
+        if (x < 0 || y < 0 || x >= width || y >= height) return;
+        cells.set(y * width + x, Math.max(cells.get(y * width + x) ?? 0, far[i] / farthest));
+      });
+      samples.push({ time, cells: Int32Array.from(cells.keys()), reach: Float32Array.from(cells.values()) });
+    }
+    return samples;
   }
 
   /** Shows the drawings of a trail on their frames, over any other trail of the same sprite. */
@@ -2843,6 +2903,7 @@ class ProjectService {
       canTrail: !!layer && (this.isLooping() ? context.total > 1 : frame < context.total - 1)
         && [...rigSubtree(context.layers, layer.id)].some((id) => Object.keys(this.getLayerFramePixels(id, frame) || {}).length > 0),
       sway: layer?.rig?.sway ?? 0,
+      keepSize: !!layer?.rig?.keepSize,
       bend: layer?.rig?.bend ?? 1,
       opposite: (layer && this.oppositePart(layer)?.name) ?? null,
       symmetric: this.symmetric,
@@ -3207,6 +3268,7 @@ class ProjectService {
       drawings: drawings.length ? drawings : [{}],
       bend: rig.bend === -1 ? -1 : 1,
       sway: Math.max(0, Math.min(1, rig.sway ?? 0)),
+      ...(rig.keepSize === true && { keepSize: true }),
     };
   }
 

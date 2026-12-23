@@ -254,6 +254,31 @@ describe('rig editing', () => {
     expect([rotation(arm), rotation(back)]).toEqual([-20, 30]);
   });
 
+  it('keeps the size of a part on a narrowed or flipped parent', () => {
+    const size = () => {
+      const at = points(armAt(0));
+      const range = (axis: 'x' | 'y') => Math.max(...at.map((p) => p[axis])) - Math.min(...at.map((p) => p[axis])) + 1;
+      return [range('x'), range('y')];
+    };
+    const joint = () => projectService.getRigView(0).joints.find((j) => j.id === arm)!;
+    projectService.setPose(body, 0, { scale_x: 0.4, scale_y: 0.5, y: 3 });
+    const carried = joint();
+    expect(size()).not.toEqual([3, 9]);
+    projectService.setRigOptions(arm, { keepSize: true });
+    expect(size()).toEqual([3, 9]);
+    expect(joint().x).toBeCloseTo(carried.x);
+    expect(joint().y).toBeCloseTo(carried.y);
+    projectService.setProjectJson(projectService.getRawJson());
+    expect(projectService.getRigView(0).joints).toHaveLength(2);
+    expect(size()).toEqual([3, 9]);
+    // It still turns to the other side with its parent.
+    projectService.setPixels(0, [{ x: Math.round(joint().x) + 3, y: Math.round(joint().y) }], '#00ff00', arm);
+    const side = () => points(Object.fromEntries(Object.entries(armAt(0)).filter(([, c]) => c === '#00ff00')))[0].x - joint().x;
+    expect(side()).toBeGreaterThan(0);
+    projectService.setPose(body, 0, { scale_x: -0.4 });
+    expect(side()).toBeLessThan(0);
+  });
+
   it('takes hands to where the other one was when asked to', () => {
     // Two arms of two pieces whose shoulders are 5 pixels apart.
     const piece = (name: string, x: number, y: number, parent: string) => {

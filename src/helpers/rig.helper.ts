@@ -41,6 +41,8 @@ export interface LayerRig {
   bend?: 1 | -1;
   /** 0 is rigid; 1 trails loosely behind the motion of the joint. */
   sway?: number;
+  /** Follows its parent, turns and flips included, without being narrowed or squashed by it. */
+  keepSize?: boolean;
 }
 
 /** The parts of a layer the solver needs. */
@@ -206,12 +208,37 @@ export function rigParent(context: RigContext, layer: RigLayer): RigLayer | unde
   return parent?.rig ? parent : undefined;
 }
 
+/** Between two frames, which only trails ask for, the turn is somewhere in between too. */
+function swayAt(context: RigContext, id: string, frame: number): number {
+  const angles = context.sway?.get(id);
+  if (!angles) return 0;
+  const before = Math.floor(frame);
+  if (before === frame) return angles[frame] ?? 0;
+  const after = context.loop ? (before + 1) % context.total : Math.min(before + 1, context.total - 1);
+  return (angles[before] ?? 0) + ((angles[after] ?? 0) - (angles[before] ?? 0)) * (frame - before);
+}
+
+/** The same turn and flip at natural size, with `anchor` still taken to the same place. */
+function withoutScale(m: Matrix, anchor: Point): Matrix {
+  // Upright axis: what stands on a narrowed body leans exactly as the body does.
+  const length = Math.hypot(m[2], m[3]) || 1;
+  const [c, d] = [m[2] / length, m[3] / length];
+  const side = orientation(m);
+  const [a, b] = [d * side, -c * side];
+  const to = applyMatrix(m, anchor);
+  return [a, b, c, d, to.x - a * anchor.x - c * anchor.y, to.y - b * anchor.x - d * anchor.y];
+}
+
 export function worldMatrix(context: RigContext, layer: RigLayer, frame: number, depth = 0): Matrix {
   if (!layer.rig) return IDENTITY;
   const pose = samplePose(layer.poses, frame, context.total, context.loop);
-  const local = localMatrix(layer.rig, pose, context.sway?.get(layer.id)?.[frame] ?? 0);
+  const local = localMatrix(layer.rig, pose, swayAt(context, layer.id, frame));
   const parent = depth < 64 ? rigParent(context, layer) : undefined;
-  return parent ? multiply(worldMatrix(context, parent, frame, depth + 1), local) : local;
+  if (!parent) return local;
+  const carried = worldMatrix(context, parent, frame, depth + 1);
+  if (!layer.rig.keepSize) return multiply(carried, local);
+  const joint = jointCentre(layer.rig);
+  return multiply(withoutScale(carried, { x: joint.x + pose.x, y: joint.y + pose.y }), local);
 }
 
 const parentMatrix = (context: RigContext, layer: RigLayer, frame: number): Matrix => {

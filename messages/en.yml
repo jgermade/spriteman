@@ -175,6 +175,10 @@ rig:
   inbetween_none: Needs a frame between two different drawings of this sprite
   trail: Leave a trail
   trail_title: "This sprite and whatever hangs from it leave their silhouette behind, on a layer of its own. Again from the same frame, it is redone"
+  trail_shape: Trail
+  trail_shape_title: "Silhouettes, for dashes and jumps; an arc, for whatever swings: a sword, a tail, a leg"
+  trail_silhouettes: Silhouettes
+  trail_arc: Arc of the swing
   trail_none: Needs a drawing on this frame and another frame after it
   trail_count: Frames that leave it
   trail_count_title: How many frames leave their silhouette, starting with this one
@@ -183,6 +187,8 @@ rig:
   trail_colors: "From the left colour, the newest, to the right one"
   sway: Follow-through
   sway_title: "The sprite trails behind the motion: hair, capes, scarves"
+  keep_size: Keep its size
+  keep_size_title: "It turns and flips with the sprite it hangs from, but is not narrowed or squashed with it: a head on a body that turns round"
   bend: Flip elbow or knee
   bend_title: Change the side the limb bends towards when using Reach
   keys: Pose keys

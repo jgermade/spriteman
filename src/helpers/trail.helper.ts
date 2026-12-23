@@ -33,3 +33,45 @@ export function composeTrail(
   }
   return frames;
 }
+
+/** What a moving sprite covers at one instant: cells as `y * width + x`, and how far out each is. */
+export interface SweepSample {
+  time: number;
+  cells: Int32Array;
+  /** Distance from the joint, 0 to 1, where 1 is the far end. */
+  reach: Float32Array;
+}
+
+/** How far out the arc begins where it is newest. From there it narrows to nothing. */
+const ARC_START = 0.35;
+
+/**
+ * The arc drawn by a swing, on every frame that shows it. On each one it goes back `length`
+ * frames from there: whole next to the sprite, and thinner and older away from it.
+ */
+export function composeArc(
+  samples: SweepSample[], colors: string[], length: number, width: number, total: number, loop: boolean
+): Map<number, PixelMap> {
+  const frames = new Map<number, PixelMap>();
+  if (!samples.length) return frames;
+  const newestFirst = [...samples].sort((a, b) => b.time - a.time);
+  const first = Math.floor(newestFirst[newestFirst.length - 1].time);
+  const last = Math.ceil(newestFirst[0].time) + length - 1;
+  for (let at = first + 1; at <= last; at++) {
+    if (at >= total && !loop) break;
+    const cel: PixelMap = {};
+    for (const { time, cells, reach } of newestFirst) {
+      const age = (at - time) / length;
+      if (age < 0 || age >= 1) continue;
+      const from = ARC_START + (1 - ARC_START) * age;
+      const color = colors[Math.floor(age * colors.length)];
+      for (let i = 0; i < cells.length; i++) {
+        if (reach[i] < from) continue;
+        const key = `${cells[i] % width},${Math.floor(cells[i] / width)}`;
+        cel[key] ??= color;
+      }
+    }
+    frames.set(at % total, { ...frames.get(at % total), ...cel });
+  }
+  return frames;
+}

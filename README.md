@@ -67,6 +67,11 @@ its drawings **from the last frame to the first**, so each *New drawing* starts 
 For afterimages, *Leave a trail* does it: the active sprite and whatever hangs from it leave their
 silhouette behind for some frames, going from the left colour to the right one. Pick the torso
 for the whole character, or just the sword. The trail is a layer that can be painted like any other.
+For something that swings, such as a sword, a tail or a leg, choose *Arc of the swing*: the area it
+sweeps, wide next to it and thinner the older it gets.
+
+When a character turns round, tick *Keep its size* on the head: it goes on turning and flipping with
+the body, but does not get narrower with it.
 Afterwards the ‹ button replays them, for example to reuse the take-off dust on landing.
 
 ![Reference and copy made in the UI](examples/knight.gif)
