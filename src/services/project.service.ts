@@ -2536,6 +2536,16 @@ class ProjectService {
     return hit.sort((a, b) => (b.z_index ?? 0) - (a.z_index ?? 0))[0]?.id ?? null;
   }
 
+  /** The visible layer painted under a point, from the top; the next one down when repeated. */
+  public layerUnder(frame: number, point: Point): string | null {
+    const key = `${point.x},${point.y}`;
+    const hit = this.state.layers
+      .filter((layer) => layer.visible !== false && this.getLayerFramePixels(layer.id, frame)?.[key])
+      .sort((a, b) => (b.z_index ?? 0) - (a.z_index ?? 0));
+    const current = hit.findIndex((layer) => layer.id === this.state.selectedLayerId);
+    return hit[(current + 1) % hit.length]?.id ?? null;
+  }
+
   public beginPoseEdit(layerId: string, frame: number, tool: PoseTool, start: Point): boolean {
     const context = this.rigContext();
     const layer = context.layers.find((l) => l.id === layerId);

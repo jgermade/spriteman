@@ -1,9 +1,10 @@
 /**
  * Drives the editor the way a person does: every method is one or more real mouse or
- * keyboard actions, and each one is counted. Application state is only ever *read*, to
+ * keyboard actions, and each one is counted; `person()` estimates the effort behind them. Application state is only ever *read*, to
  * know where things are on screen; nothing is written through it.
  */
 import { createRequire } from 'node:module';
+import { printPerson, readPerson, watchPerson } from './person.mjs';
 
 const load = () => {
   // Playwright is not a project dependency: use a local install or a global one.
@@ -51,9 +52,17 @@ const scribble = (group) => {
   return path;
 };
 
+const TOOL_KEYS = { pencil: 'b', fill: 'g', selection: 'm', lasso: 'l', joint: 'j', rotate: 'r', reach: 'h', 'move-part': 'v' };
+/** HANDS=mouse does everything by pointing, like somebody who does not know the shortcuts. */
+const KEYS = process.env.HANDS !== 'mouse';
+/** More presses in a row than this are slower than pointing. */
+const FEW = 4;
+
 export class EditorDriver {
   counts = {};
-  phase = 'setup';
+  phases = [{ name: 'setup', at: 0 }];
+  get phase() { return this.phases.at(-1).name; }
+  set phase(name) { this.phases.push({ name, at: Date.now() }); }
   tool = 'pencil';
   primary = null;
   secondary = null;
@@ -62,11 +71,15 @@ export class EditorDriver {
 
   static async open(url) {
     const driver = new EditorDriver();
+    // VIEWPORT=1440x800 measures the editor on a laptop.
+    const [width, height] = (process.env.VIEWPORT || '1500x1250').split('x').map(Number);
+    const viewport = { width, height };
     driver.browser = await load().chromium.launch();
-    driver.page = await driver.browser.newPage({ viewport: { width: 1500, height: 1250 }, acceptDownloads: true });
+    driver.page = await driver.browser.newPage({ viewport, acceptDownloads: true });
     driver.page.on('pageerror', (error) => driver.errors.push(error.message));
     driver.page.on('console', (message) => { if (message.type() === 'error') driver.errors.push(message.text()); });
     driver.page.setDefaultTimeout(5000);
+    await watchPerson(driver.page);
     await driver.page.goto(url);
     await driver.page.waitForSelector('#welcome-btn-create');
     return driver;
@@ -77,6 +90,18 @@ export class EditorDriver {
   async click(selector, options) {
     await this.page.locator(selector).first().click(options);
     this.count();
+  }
+
+  /** Presses a shortcut; `times` in a row is one gesture. */
+  async press(key, times = 1) {
+    for (let i = 0; i < times; i++) await this.page.keyboard.press(key);
+    this.count();
+  }
+
+  /** Puts the pointer over a place of the drawing. */
+  async hover(point) {
+    const { x, y } = await this.screen(point);
+    await this.page.mouse.move(x, y);
   }
 
   async type(selector, value) {
@@ -122,7 +147,8 @@ export class EditorDriver {
   // --- Painting ---
   async useTool(tool) {
     if (this.tool === tool) return;
-    await this.click(`[data-paint-tool="${tool}"]`);
+    if (KEYS && TOOL_KEYS[tool]) await this.press(TOOL_KEYS[tool]);
+    else await this.click(`[data-paint-tool="${tool}"]`);
     await this.page.waitForSelector(`[data-paint-tool="${tool}"][aria-pressed="true"]`);
     this.tool = tool;
   }
@@ -137,7 +163,18 @@ export class EditorDriver {
 
   async colors(primary, secondary) {
     if (primary && this.primary !== primary) {
-      await this.click(`.palette-swatch[style*="${primary}"]`);
+      // A colour already on the canvas is taken from there, if it covers enough to hit it.
+      const seen = KEYS && await this.page.evaluate(async (color) => {
+        const { canvasService } = await import('/services/canvas.service.ts');
+        const pixels = canvasService.getFramePixels();
+        const found = Object.keys(pixels).filter((key) => pixels[key] === color).map((key) => key.split(',').map(Number));
+        const is = (x, y) => pixels[`${x},${y}`] === color;
+        return found.find(([x, y]) => is(x - 1, y) && is(x + 1, y) && is(x, y - 1) && is(x, y + 1)) || null;
+      }, primary);
+      if (seen) {
+        await this.hover([seen[0] + 0.5, seen[1] + 0.5]);
+        await this.press('i');
+      } else await this.click(`.palette-swatch[style*="${primary}"]`);
       this.primary = primary;
     }
     if (secondary && this.secondary !== secondary) {
@@ -189,8 +226,11 @@ export class EditorDriver {
     const place = ([x, y]) => [x + left, y + top];
 
     for (const patch of patches(changed.filter(([x, y]) => !at(rows, x, y)), true)) {
-      await this.click('.palette-swatch.eraser');
-      this.primary = null;
+      if (this.primary !== 'eraser') {
+        if (KEYS) await this.press('e');
+        else await this.click('.palette-swatch.eraser');
+      }
+      this.primary = 'eraser';
       await this.useTool('pencil');
       await this.drag(scribble(patch).map(place).map(([x, y]) => [x + 0.5, y + 0.5]));
     }
@@ -225,6 +265,23 @@ export class EditorDriver {
     }
   }
 
+  /** Empties the layer on this frame. */
+  async clearLayer() {
+    if (KEYS) {
+      await this.press('Control+a');
+      this.tool = 'selection';
+    } else {
+      const { width, height } = await this.read((s) => ({ width: s.state.meta.canvas_width, height: s.state.meta.canvas_height }));
+      await this.useTool('selection');
+      await this.drag([[0.5, 0.5], [width - 0.5, height - 0.5]]);
+    }
+    await this.deleteSelection();
+  }
+
+  deleteSelection() {
+    return KEYS ? this.press('Delete') : this.click('[data-selection-action="delete"]');
+  }
+
   async addLayer(name) {
     await this.click('.layer-item.new');
     await this.renameLayer(await this.read((s) => s.state.layers.length - 1), name);
@@ -239,13 +296,23 @@ export class EditorDriver {
 
   async selectLayer(name) {
     const active = await this.read((s) => s.state.layers.find((l) => l.id === s.state.selectedLayerId)?.name);
-    if (active !== name) await this.click(`.layer-item .layer-name:text-is("${name}")`);
+    if (active === name) return;
+    const steps = await this.read((s, wanted) => {
+      const at = (test) => s.state.layers.findIndex(test);
+      return at((l) => l.name === wanted) - at((l) => l.id === s.state.selectedLayerId);
+    }, name);
+    if (KEYS && Math.abs(steps) <= FEW) await this.press(steps > 0 ? 'ArrowDown' : 'ArrowUp', Math.abs(steps));
+    else await this.click(`.layer-item .layer-name:text-is("${name}")`);
   }
 
   // --- Posing ---
   async goTo(frame) {
+    // The counter over the timeline; some actions move to another frame by themselves.
+    this.frame = Number(/(\d+)\s*\/\s*\d+/.exec(await this.page.locator('.timeline-docked-panel').innerText())[1]) - 1;
     if (this.frame === frame) return;
-    await this.click(`.frame-cell[data-frame-index="${frame}"]`);
+    const steps = frame - this.frame;
+    if (KEYS && Math.abs(steps) <= FEW) await this.press(steps > 0 ? 'ArrowRight' : 'ArrowLeft', Math.abs(steps));
+    else await this.click(`.frame-cell[data-frame-index="${frame}"]`);
     this.frame = frame;
   }
 
@@ -330,12 +397,26 @@ export class EditorDriver {
   field(name, value) { return this.type(`[data-rig="${name}"]`, value); }
   easing(value) { return this.choose('[data-rig="easing"]', value); }
 
+  /** Clicks a slider at a place between 0 and 1 of its length. */
+  async slide(selector, part) {
+    const slider = this.page.locator(selector);
+    await slider.scrollIntoViewIfNeeded();
+    const box = await slider.boundingBox();
+    await this.page.mouse.click(box.x + 8 + (box.width - 16) * part, box.y + box.height / 2);
+    this.count();
+  }
+
   async sway(name, percent) {
     await this.selectLayer(name);
-    const slider = this.page.locator('[data-rig="sway"]');
-    const box = await slider.boundingBox();
-    await this.page.mouse.click(box.x + 8 + (box.width - 16) * percent / 100, box.y + box.height / 2);
-    this.count();
+    await this.slide('[data-rig="sway"]', percent / 100);
+  }
+
+  async brushSize(size) {
+    const selector = '[data-brush-option="size"]';
+    const { value, min, max } = await this.page.locator(selector).evaluate((node) => ({ value: +node.value, min: +node.min, max: +node.max }));
+    if (value === size) return;
+    if (KEYS && Math.abs(size - value) <= FEW) await this.press(size > value ? ']' : '[', Math.abs(size - value));
+    else await this.slide(selector, (size - min) / (max - min));
   }
 
   async newClip(name, frames, loop) {
@@ -354,6 +435,13 @@ export class EditorDriver {
     await this.page.click('#btn-confirm-export');
     this.count(2);
     await (await download).saveAs(path);
+  }
+
+  /** What this session would cost a person; see person.mjs. */
+  async person() {
+    const report = await readPerson(this.page, this.phases);
+    printPerson(report);
+    return report;
   }
 
   total() { return Object.values(this.counts).reduce((a, b) => a + b, 0); }

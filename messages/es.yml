@@ -21,20 +21,20 @@ canvas:
   tools: Herramientas de pintura
   paint_group: Color y formas
   shapes: Formas
-  pencil: Lápiz
-  fill: Rellenar área contigua
+  pencil: Lápiz (B)
+  fill: Rellenar área contigua (G)
   picker: Cuentagotas
   line: Línea
   rectangle: Rectángulo
   circle: Círculo
   triangle: Triángulo
-  selection: Selección rectangular
+  selection: Selección rectangular (M)
   replace: Sustituir color (clic en el color de origen)
   filled: Forma rellena
-  copy: Copiar selección
-  cut: Cortar selección
-  paste: Pegar en la selección
-  delete_selection: Borrar selección
+  copy: Copiar selección (Ctrl+C)
+  cut: Cortar selección (Ctrl+X)
+  paste: Pegar en la selección (Ctrl+V)
+  delete_selection: Borrar selección (Del)
   scope: Aplicar a
   active_layer: Capa activa
   all_layers: Todas las capas del cuadro
@@ -43,7 +43,7 @@ canvas:
   mirror_vertical: Reflejar verticalmente en zonas vacías
   reset: Centrar vista
   reset_title: Recentrar la vista (doble clic)
-  hint: "Shift: capa • Ctrl: mover • Espacio: desplazar • Ctrl+Rueda: zoom"
+  hint: "Shift: capa • Ctrl: mover • Espacio: desplazar • Ctrl+Rueda: zoom • ?: atajos"
   mode_controls: Objetivo y acción del canvas
   layer_mode: Capa
   layer_mode_title: "Capa en vez de píxel (Shift)"
@@ -140,10 +140,10 @@ rig:
   spread: Separar fotogramas
   spread_title: Separa los fotogramas para dejar hueco a los intermedios. Cada uno se mantiene hasta el siguiente
   loop_title: Enlaza la última pose con la primera para que el ciclo no salte
-  joint: "Articulación: clic donde gira el sprite. Se une al sprite que haya debajo"
-  rotate: "Rotar: arrastra un sprite alrededor de su articulación"
-  reach: "Alcanzar: arrastra un pie o una mano y la extremidad se dobla sola"
-  move: "Mover: arrastra un sprite y todo lo que cuelga de él"
+  joint: "Articulación: clic donde gira el sprite. Se une al sprite que haya debajo (J)"
+  rotate: "Rotar: arrastra un sprite alrededor de su articulación (R)"
+  reach: "Alcanzar: arrastra un pie o una mano y la extremidad se dobla sola (H)"
+  move: "Mover: arrastra un sprite y todo lo que cuelga de él (V)"
   symmetric: Simetría
   symmetric_title: "Al posar un sprite se posa también el del otro lado, en espejo. Se emparejan por nombre: brazo_izq y brazo_der, arm_l y arm_r…"
   mirror: Copiar al otro lado
@@ -280,7 +280,7 @@ storage:
   quota_exceeded: "No queda espacio para guardar «{name}». Exporta el proyecto a un fichero y libera espacio."
 
 split:
-  title: Mover a otra capa con el lazo
+  title: Mover a otra capa con el lazo (L)
   hint: Rodea lo que quieras mover a otra capa.
   blocked: Esta capa ya tiene articulación. Separa las partes antes de poner las articulaciones.
   target: Destino
@@ -356,3 +356,32 @@ export:
   summary_project_png: Exporta una hoja PNG por animación, cada una recortada a su tamaño, y un JSON con tamaños y anclas.
   summary_project_spritemotion: Exporta el proyecto editable completo en el formato JSON de Spritemotion.
   save_failed: No se ha podido guardar el proyecto.
+
+shortcuts:
+  title: "Atajos de teclado"
+  draw: "Dibujar"
+  move: "Moverse"
+  select: "Seleccionar"
+  pose: "Posar"
+  pencil: "Lápiz"
+  eraser: "Goma, y vuelta al color"
+  fill: "Rellenar"
+  shape: "Forma"
+  pick_color: "Color bajo el puntero"
+  swap: "Intercambiar colores"
+  size: "Tamaño del pincel"
+  frame: "Fotograma"
+  layer: "Capa"
+  pick_layer: "Capa bajo el puntero; otra vez, la de debajo"
+  play: "Reproducir"
+  add_frame: "Añadir fotograma"
+  selection: "Selección"
+  select_all: "Seleccionar todo"
+  delete: "Borrar la selección"
+  clipboard: "Copiar, cortar, pegar"
+  lasso: "Lazo a otra capa"
+  undo: "Deshacer"
+  joint: "Articulación"
+  rotate: "Rotar"
+  reach: "Alcanzar"
+  move_part: "Mover"

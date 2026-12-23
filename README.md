@@ -33,7 +33,9 @@ Painting on any frame retouches the sprite everywhere it is used.
 ![Example built through the UI](examples/wanderer.gif)
 
 `examples/wanderer.spritemotion.json` was made only with mouse and keyboard by
-`scripts/ui-character.mjs`, which also counts the actions. It needs Playwright and
+`scripts/ui-character.mjs`, which also counts the actions
+and estimates what they would cost a person (`VIEWPORT=1440x800` for a laptop, `HANDS=mouse`
+without shortcuts). Press `?` in the editor to see the shortcuts. It needs Playwright and
 `npx vite --port 3111` running.
 
 ### Trails, dust and other effects
@@ -78,7 +80,7 @@ A flat picture blends better in parts. The **lasso** moves what you draw around 
 layer, optionally one colour only, on every frame, and filling the gap it leaves.
 `scripts/ui-demon-layers.mjs` separates the same demon into seven layers and
 draws by hand what does not blend well (the wings and first flames of the turn, and both chains),
-in 378 actions:
+in 376 gestures, at least 19 minutes for a person who never misses:
 
 ![The demon in layers and its in-betweens](examples/demon-layers.gif)
 

@@ -182,11 +182,7 @@ const sag = (a, b, c, amount) => {
 };
 const pencil = async (color, size, points) => {
   await ui.useTool('pencil');
-  if (pencil.size !== size) {
-    await page.locator('[data-brush-option="size"]').fill(String(size));
-    ui.count();
-    pencil.size = size;
-  }
+  await ui.brushSize(size);
   await ui.stroke(color, points.map(([x, y]) => [x + LEFT, y + TOP]));
 };
 
@@ -196,13 +192,11 @@ await phase('wings in the turn', async () => {
   await ui.selectLayer('head');
   await ui.useTool('selection');
   await ui.drag([[133 + LEFT, 85 + TOP], [141 + LEFT, 97 + TOP]]);
-  await ui.click('[data-selection-action="delete"]');
+  await ui.deleteSelection();
   for (const [frame, name, w] of TURN) {
     await ui.goTo(frame);
     await ui.selectLayer(name);
-    await ui.useTool('selection');
-    await ui.drag([[0.5, 0.5], [255.5, 255.5]]);
-    await ui.click('[data-selection-action="delete"]');
+    await ui.clearLayer();
     const middle = [0, 1].map((i) => Math.round((w.wrist[i] + w.hand[i] + w.finger[i] + w.inner[i]) / 4));
     await pencil(SKIN, 1, [w.root, w.wrist, w.hand, w.tip, sag(w.tip, w.finger, w.hand, 0.2), w.finger,
       sag(w.finger, w.inner, w.wrist, 0.2), w.inner, sag(w.inner, w.base, w.wrist, 0.2), w.base, w.root]);
@@ -272,9 +266,7 @@ await phase('chains by hand', async () => {
   ]) {
     await ui.goTo(frame);
     await ui.selectLayer(name);
-    await ui.useTool('selection');
-    await ui.drag([[0.5, 0.5], [255.5, 255.5]]);
-    await ui.click('[data-selection-action="delete"]');
+    await ui.clearLayer();
     await pencil(BLACK, 1, [...links(curve), end]);
     await ui.paint(skull, [x + LEFT, y + TOP], { o: CLAW, L: '#e1924d', r: SKIN, '#': BLACK });
   }
@@ -283,7 +275,7 @@ await phase('chains by hand', async () => {
   await ui.useTool('selection');
   for (const [from, to] of [[[158, 152], [161, 155]], [[89, 140], [96, 142]]]) {
     await ui.drag([from, to].map(([x, y]) => [x + LEFT + 0.5, y + TOP + 0.5]));
-    await ui.click('[data-selection-action="delete"]');
+    await ui.deleteSelection();
   }
 });
 
@@ -302,4 +294,5 @@ await phase('export', async () => {
 console.log(`${String(ui.total()).padStart(4)} actions in total`);
 await page.screenshot({ path: output.replace(/\.json$/, '.png') });
 if (ui.errors.length) console.log('Browser errors:', ui.errors);
+await ui.person();
 await ui.browser.close();

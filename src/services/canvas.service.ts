@@ -402,7 +402,8 @@ class CanvasService {
   }
 
   public resetView(viewportWidth: number = 800, viewportHeight: number = 600): void {
-    const padding = 60;
+    // Enough for the drawing to clear the buttons on top of the canvas and no more.
+    const padding = 38;
     const availW = Math.max(100, viewportWidth - padding * 2);
     const availH = Math.max(100, viewportHeight - padding * 2);
     const fitZoom = Math.floor(Math.min(availW / this.spriteWidth, availH / this.spriteHeight));

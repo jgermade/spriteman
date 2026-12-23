@@ -21,20 +21,20 @@ canvas:
   tools: Paint tools
   paint_group: Color and shapes
   shapes: Shapes
-  pencil: Pencil
-  fill: Fill contiguous area
+  pencil: Pencil (B)
+  fill: Fill contiguous area (G)
   picker: Eyedropper
   line: Line
   rectangle: Rectangle
   circle: Circle
   triangle: Triangle
-  selection: Rectangular selection
+  selection: Rectangular selection (M)
   replace: Replace color (click source color)
   filled: Filled shape
-  copy: Copy selection
-  cut: Cut selection
-  paste: Paste into selection
-  delete_selection: Delete selection
+  copy: Copy selection (Ctrl+C)
+  cut: Cut selection (Ctrl+X)
+  paste: Paste into selection (Ctrl+V)
+  delete_selection: Delete selection (Del)
   scope: Apply to
   active_layer: Active layer
   all_layers: All layers in frame
@@ -43,7 +43,7 @@ canvas:
   mirror_vertical: Mirror vertically into empty pixels
   reset: Reset view
   reset_title: Recenter view (double click)
-  hint: "Shift: layer • Ctrl: move • Space: pan • Ctrl+Wheel: zoom"
+  hint: "Shift: layer • Ctrl: move • Space: pan • Ctrl+Wheel: zoom • ?: shortcuts"
   mode_controls: Canvas target and action
   layer_mode: Layer
   layer_mode_title: "Target layer instead of pixel (Shift)"
@@ -140,10 +140,10 @@ rig:
   spread: Spread frames
   spread_title: Set the frames apart to make room for in-betweens. Each one is held until the next
   loop_title: Blend the last pose back into the first so the cycle does not jump
-  joint: "Joint: click where the sprite turns. It attaches to the sprite underneath"
-  rotate: "Rotate: drag a sprite around its joint"
-  reach: "Reach: drag a foot or hand and the limb bends by itself"
-  move: "Move: drag a sprite and everything attached to it"
+  joint: "Joint: click where the sprite turns. It attaches to the sprite underneath (J)"
+  rotate: "Rotate: drag a sprite around its joint (R)"
+  reach: "Reach: drag a foot or hand and the limb bends by itself (H)"
+  move: "Move: drag a sprite and everything attached to it (V)"
   symmetric: Symmetry
   symmetric_title: "Posing a sprite also poses the one on the other side, mirrored. They are paired by name: arm_l and arm_r, arm_left and arm_right…"
   mirror: Copy to other side
@@ -280,7 +280,7 @@ storage:
   quota_exceeded: "Not enough storage left to save \"{name}\". Export the project to a file and free up space."
 
 split:
-  title: Move to another layer with the lasso
+  title: Move to another layer with the lasso (L)
   hint: Draw around what you want to move to another layer.
   blocked: This layer already has a joint. Separate the parts before placing joints.
   target: Destination
@@ -356,3 +356,32 @@ export:
   summary_project_png: Exports one PNG sheet per animation, each trimmed to its own size, and a JSON file with sizes and anchors.
   summary_project_spritemotion: Exports the complete editable project in Spritemotion JSON format.
   save_failed: The project could not be saved.
+
+shortcuts:
+  title: "Keyboard shortcuts"
+  draw: "Draw"
+  move: "Get around"
+  select: "Select"
+  pose: "Pose"
+  pencil: "Pencil"
+  eraser: "Eraser, and back to the color"
+  fill: "Fill"
+  shape: "Shape"
+  pick_color: "Color under the pointer"
+  swap: "Swap colors"
+  size: "Brush size"
+  frame: "Frame"
+  layer: "Layer"
+  pick_layer: "Layer under the pointer; again for the one below"
+  play: "Play"
+  add_frame: "Add frame"
+  selection: "Selection"
+  select_all: "Select everything"
+  delete: "Delete the selection"
+  clipboard: "Copy, cut, paste"
+  lasso: "Lasso to another layer"
+  undo: "Undo"
+  joint: "Joint"
+  rotate: "Rotate"
+  reach: "Reach"
+  move_part: "Move"

@@ -283,4 +283,5 @@ await phase('export', () => ui.exportProject(output));
 console.log(`${String(ui.total()).padStart(4)} actions in total`);
 await ui.page.screenshot({ path: output.replace(/\.json$/, '.png') });
 if (ui.errors.length) console.log('Browser errors:', ui.errors);
+await ui.person();
 await ui.browser.close();

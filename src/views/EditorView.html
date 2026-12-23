@@ -24,6 +24,8 @@
   const PixelPaletteComponent = _d(await import('../components/PixelPalette.html'));
   const ProjectModalComponent = _d(await import('../components/ProjectModal.html'));
   const TextModalComponent = _d(await import('../components/TextModal.html'));
+  const ShortcutsModalComponent = _d(await import('../components/ShortcutsModal.html'));
+  const { isTyping, readShortcut } = await import('../helpers/shortcut.helper');
   const ExportModalComponent = _d(await import('../components/ExportModal.html'));
   const ImportModalComponent = _d(await import('../components/ImportModal.html'));
   const Icon = _d(await import('../components/Icon.html'));
@@ -73,6 +75,8 @@
   let textModal: any;
   let exportModal: any;
   let importModal: any;
+  let shortcutsModal: any;
+  let colorBeforeEraser = '#000000';
   let splitPanel: any;
   let lastSplitStamp = '';
   let projectTabs: any;
@@ -223,6 +227,29 @@
     const brush = canvasService.setBrush(change);
     if (brushPanel?.data) brushPanel.data.brush = { ...brush };
     root.dispatchEvent(new CustomEvent('brushchange'));
+  };
+
+  const pressed = (selector: string) => !!root.querySelector(`${selector}[aria-pressed="true"]`);
+
+  const runShortcut = (action: any): void => {
+    const press = (selector: string) => root.querySelector<HTMLButtonElement>(selector)?.click();
+    if (action.tool) press(action.tool === 'shape' ? '.shape-trigger' : `[data-paint-tool="${action.tool}"]`);
+    else if (action.selection) press(`[data-selection-action="${action.selection}"]`);
+    else if (action.stage) root.dispatchEvent(new CustomEvent('stagecommand', { detail: action.stage }));
+    else if (action.frame) frameStrip?.data?.onStep?.(action.frame);
+    else if (action.layer) {
+      const { layers, selectedLayerId } = projectService.getState();
+      const next = layers[layers.findIndex((layer: any) => layer.id === selectedLayerId) + action.layer];
+      if (next) hierarchyTree?.data?.onSelectLayer?.(next.id);
+    } else if (action.command === 'help') shortcutsModal.data.open = true;
+    else if (action.command === 'play') frameStrip?.data?.onTogglePlay?.();
+    else if (action.command === 'eraser' && pixelPalette?.data) {
+      // Pressing it again goes back to the colour in use.
+      const current = pixelPalette.data.primaryColor;
+      if (current !== '__eraser__') colorBeforeEraser = current;
+      pixelPalette.data.onSelectPrimary(current === '__eraser__' ? colorBeforeEraser : '__eraser__');
+      if (!['[data-paint-tool="pencil"]', '[data-paint-tool="fill"]', '.shape-trigger'].some(pressed)) press('[data-paint-tool="pencil"]');
+    }
   };
 
   const paintScope = (): 'active' | 'all' => allLayersSelected ? 'all' : 'active';
@@ -775,6 +802,7 @@
           }));
         }
         setField(hierarchyTree, 'selectedLayerId', projState.selectedLayerId);
+        setField(canvasStage, 'activeLayerName', projState.layers.find((layer: any) => layer.id === projState.selectedLayerId)?.name || '');
         setField(hierarchyTree, 'allLayersSelected', allLayersSelected);
         setField(hierarchyTree, 'isPivotMode', canvasService.isPivotMode());
       }
@@ -804,11 +832,7 @@
       // Don't intercept when user is typing in inputs or textareas
       const target = e.target as HTMLElement | null;
       if (
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.isContentEditable ||
-          target.classList.contains('layer-rename-input'))
+        isTyping(target as any, e.key) || document.querySelector('dialog[open]')
       ) {
         return;
       }
@@ -854,6 +878,13 @@
         return;
       }
 
+      const shortcut = readShortcut(e);
+      if (shortcut) {
+        e.preventDefault();
+        runShortcut(shortcut);
+        return;
+      }
+
       // Palette color swap shortcuts: X or temporary swap with Cmd/Alt
       if (e.key === 'x' || e.key === 'X') {
         swapPaletteColors();
@@ -865,6 +896,20 @@
         swapPaletteColors();
         if (pixelPalette?.data) pixelPalette.data.isTempSwapped = true;
       }
+    });
+
+    // A finished field gives the keyboard back, or the next shortcut would edit it again.
+    let pointedAt: EventTarget | null = null;
+    window.addEventListener('pointerdown', (e) => { pointedAt = e.target; }, true);
+    window.addEventListener('keydown', (e: KeyboardEvent) => {
+      pointedAt = null;
+      const field = e.target as HTMLElement;
+      if (e.key === 'Enter' && field.tagName === 'INPUT' && !field.closest('dialog')) field.blur();
+    });
+    root.addEventListener('change', (e: Event) => {
+      // Somebody going through a list or a slider with the arrows keeps it.
+      const field = e.target as HTMLElement;
+      if (field.matches('select, input[type="range"]') && pointedAt && !field.closest('dialog')) field.blur();
     });
 
     window.addEventListener('keyup', (e: KeyboardEvent) => {
@@ -1077,6 +1122,10 @@
       if (!picked) return false;
       if (picked !== selectedId) projectService.selectLayer(picked);
       return projectService.beginPoseEdit(picked, selectedFrameIndex, tool === 'move-part' ? 'move' : tool as 'rotate' | 'reach', point);
+    },
+    onPickLayer: (pixel: { x: number; y: number }) => {
+      const found = projectService.layerUnder(selectedFrameIndex, pixel);
+      if (found) hierarchyTree?.data?.onSelectLayer?.(found);
     },
     onPoseMove: (point: { x: number; y: number }) => projectService.updatePoseEdit(point),
     onLasso: (outline: Array<{ x: number; y: number }>) => {
@@ -1615,6 +1664,12 @@
     },
   });
 
+  shortcutsModal = ShortcutsModalComponent.mount(root.querySelector('.shortcuts-modal-wrapper'), {
+    t,
+    open: false,
+    onClose: () => { shortcutsModal.data.open = false; },
+  });
+
   // Pictures dropped anywhere on the editor are imported. Layers and frames have their own
   // drag and drop, which never carries files.
   const carriesFiles = (event: DragEvent) => !!event.dataTransfer?.types.includes('Files');
@@ -1765,5 +1820,6 @@
   <div class="text-modal-wrapper"></div>
   <div class="export-modal-wrapper"></div>
   <div class="import-modal-wrapper"></div>
+  <div class="shortcuts-modal-wrapper"></div>
   <input id="input-import-png" type="file" accept="image/png,image/webp,image/gif" multiple hidden @change="pickImages($event)" />
 </div>

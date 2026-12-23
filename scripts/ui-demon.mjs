@@ -47,4 +47,5 @@ await (await download).saveAs(output.replace(/(\.spritemotion)?\.json$/, '.gif')
 console.log(`${ui.total()} actions in total`);
 await page.screenshot({ path: output.replace(/\.json$/, '.png') });
 if (ui.errors.length) console.log('Browser errors:', ui.errors);
+await ui.person();
 await ui.browser.close();

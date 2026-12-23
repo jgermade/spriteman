@@ -20,7 +20,9 @@
   onPoseStart,
   onPoseMove,
   onPoseEnd,
-  onLasso
+  onLasso,
+  onPickLayer,
+  activeLayerName
 }" type="text/typescript">
   const { getFloodFillPixels, getShapePixels, getTouchDistance, getTouchMidpoint, parsePixelKey } = await import('../helpers/canvas.helper');
   const { BrushStroke, stampPixels } = await import('../helpers/brush.helper');
@@ -943,6 +945,23 @@
     }, listen);
 
     const editorRoot = root.closest('.app-container');
+    // Shortcuts that depend on the pointer or on the canvas.
+    editorRoot?.addEventListener('stagecommand', (event) => {
+      const command = (event as CustomEvent).detail;
+      const pixel = canvasService.getHoverPixel();
+      if (command === 'select-all') {
+        if (isAllLayersSelected?.()) return;
+        if (activeTool !== 'selection') selectTool('selection');
+        const { width, height } = canvasService.getCanvasSize();
+        selection = { left: 0, top: 0, right: width - 1, bottom: height - 1 };
+        requestPaint();
+      } else if (pixel && command === 'pick-color') {
+        const picked = canvasService.getFramePixels()[`${pixel.x},${pixel.y}`];
+        if (picked) onPickColor?.(picked);
+      } else if (pixel && command === 'pick-layer') {
+        onPickLayer?.(pixel);
+      }
+    }, listen);
     editorRoot?.querySelectorAll<HTMLButtonElement>('[data-selection-action]').forEach((button) => {
       button.addEventListener('click', () => {
         if (activeTool !== 'selection' || !selection) return;
@@ -994,6 +1013,7 @@
   <div class="canvas-hud-overlay">
     <div class="hud-left">
       <span class="hud-zoom-badge">{{ Math.round(curZoom) }}x</span>
+      <span :if="activeLayerName" class="hud-zoom-badge hud-layer" :title="t('canvas.active_layer')">{{ activeLayerName }}</span>
       <button class="btn-hud-tool btn-reset-view" :title="t('canvas.reset_title')">{{ t('canvas.reset') }}</button>
     </div>
     <div class="hud-hint">{{ t('canvas.hint') }}</div>
