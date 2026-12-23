@@ -1,11 +1,14 @@
 <script :setup="{ t, open, x, y, colors, layers, primary, secondary, activeId, onColor, onLayer }" type="text/typescript">
-  const COLUMNS = 6;
-  const CELL = 30;
+  // A finger needs more room than a mouse.
+  const touch = matchMedia('(pointer: coarse)').matches;
+  const CELL = touch ? 40 : 30;
   /** Padding and border of a list, both sides. */
   const FRAME = 18;
+  const COLUMNS = touch && window.innerWidth < 480 ? 4 : 6;
   const COLORS_WIDTH = COLUMNS * CELL + FRAME;
-  const LAYERS_WIDTH = 188;
-  const GAP = 28;
+  // Both lists have to fit across a phone.
+  const GAP = touch ? 6 : 28;
+  const LAYERS_WIDTH = Math.min(188, window.innerWidth - COLORS_WIDTH - GAP - 16);
   const MARGIN = 8;
 
   $: colorList = ['__eraser__', ...(colors || [])];
@@ -33,7 +36,7 @@
   };
 </script>
 
-<div :if="open" class="quick-menu" role="dialog" :aria-label="t('quick.title')">
+<div :if="open" class="quick-menu" :class="{ 'is-touch': touch }" :style="`--cell: ${CELL}px;`" role="dialog" :aria-label="t('quick.title')">
   <div class="quick-colors" :style="place.colors" role="group" :aria-label="t('quick.colors')">
     <button :each="color in colorList" :key="color" type="button" class="quick-color" :data-quick-color="color"
       :class="{ 'is-eraser': color === '__eraser__', 'is-primary': color === primary, 'is-secondary': color === secondary }"

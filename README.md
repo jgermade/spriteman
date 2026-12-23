@@ -56,7 +56,8 @@ every shortcut.
 | `Ctrl` `Alt` | drag to change the brush size | | | |
 
 `W` opens the colours of the drawing and the layers next to the pointer. It closes after a
-pick; held down, it stays for picking a layer and a colour in one go.
+pick; held down, it stays for picking a layer and a colour in one go. By touch, the palette button on
+the corner of the canvas opens it.
 
 ### Trails, dust and other effects
 
@@ -117,6 +118,13 @@ Rigid sprites are interpolated by their poses; for the ones that change shape, s
 
 `scripts/ui-logo.mjs` draws the icon as 11 sprites and animates it through the UI: idle,
 intro, jacks, wheel and wave (`examples/logo.spritemotion.json`).
+
+![A small fox standing, turning round, climbing and dashing with afterimages](examples/climber.gif)
+
+`scripts/ui-climber.mjs` draws an original character as 12 sprites and animates it through the
+UI: idle, a dash with afterimages, turning round through the front, and climbing
+(`examples/climber.spritemotion.json`; the wall is only in the picture). 471 gestures, at least
+17 and a half minutes.
 
 ## Animations of different sizes
 

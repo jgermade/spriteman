@@ -25,6 +25,7 @@
   onGrabLayer,
   getLayerAt,
   onBrushSize,
+  onOpenQuickMenu,
   activeLayerName
 }" type="text/typescript">
   const { getFloodFillPixels, getShapePixels, getTouchDistance, getTouchMidpoint, parsePixelKey } = await import('../helpers/canvas.helper');
@@ -1225,6 +1226,7 @@
   <div :if="!!hintGesture" class="hud-hint is-held">{{ t(`hints.now_${hintGesture}`) + (hintLayer ? ` · ${hintLayer}` : '') }}</div>
   <div :elseif="hintFits" class="hud-hint"><span :each="line in hintLines" :key="line">{{ line }}</span></div>
   <div class="canvas-mode-controls" role="group" :aria-label="t('canvas.mode_controls')">
+    <button type="button" class="btn-canvas-mode" data-quick-open :title="t('quick.title') + ' [W]'" :aria-label="t('quick.title')" @click="onOpenQuickMenu?.()"><Icon name="palette" :size="18" /></button>
     <button type="button" class="btn-canvas-mode" data-canvas-mode="layer" aria-pressed="false" :title="t('canvas.layer_mode_title')" :aria-label="t('canvas.layer_mode_title')"><Icon name="layers" :size="18" /></button>
     <button type="button" class="btn-canvas-mode" data-canvas-mode="move" aria-pressed="false" :title="t('canvas.move_mode_title')" :aria-label="t('canvas.move_mode_title')"><Icon name="move" :size="18" /></button>
   </div>

@@ -957,7 +957,7 @@
     window.addEventListener('blur', closeQuickMenu);
     // Pressing outside closes it and does what it would have done.
     window.addEventListener('pointerdown', (e) => {
-      if (!(e.target as HTMLElement).closest?.('.quick-colors, .quick-layers')) closeQuickMenu();
+      if (!(e.target as HTMLElement).closest?.('.quick-colors, .quick-layers, [data-quick-open]')) closeQuickMenu();
     }, true);
 
     // A finished field gives the keyboard back, or the next shortcut would edit it again.
@@ -1192,6 +1192,7 @@
       if (found) hierarchyTree?.data?.onSelectLayer?.(found);
     },
     onPoseMove: (point: { x: number; y: number }, constrain: boolean) => projectService.updatePoseEdit(point, constrain),
+    onOpenQuickMenu: () => { if (quickMenu?.data?.open) closeQuickMenu(); else openQuickMenu(); },
     onBrushSize: (size: number) => changeBrush({ size: Math.max(1, Math.min(MAX_BRUSH_SIZE, size)) }),
     getLayerAt: (pixel: { x: number; y: number }) => {
       const id = projectService.layerUnder(selectedFrameIndex, pixel);
