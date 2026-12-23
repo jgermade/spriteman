@@ -37,7 +37,7 @@
   const WelcomeScreenComponent = _d(await import('../components/WelcomeScreen.html'));
 
   const { formatSize, parseSize, STANDARD_PIXEL_SIZES, PIXEL_ART_PALETTE } = await import('../helpers/palette.helper');
-  const { MAX_IMAGE_SIDE } = await import('../helpers/image.helper');
+  const { MAX_FRAMES, MAX_IMAGE_SIDE } = await import('../helpers/image.helper');
   const { buildGif } = await import('../helpers/gif.helper');
   const { buildZip } = await import('../helpers/zip.helper');
   const { getDiscreteFrameIndex, getOnionFrameIndex } = await import('../helpers/animation.helper');
@@ -448,6 +448,7 @@
     try {
       const images = await Promise.all(files.map(readRaster));
       importModal.data.canvas = { width: canvasWidth, height: canvasHeight };
+      importModal.data.room = MAX_FRAMES - selectedFrameIndex;
       // Behind a function: reactive state would wrap every pixel buffer.
       importModal.data.images = () => images;
       importModal.data.open = true;
@@ -528,6 +529,8 @@
   };
 
   const loadActiveProject = async (projectName: string): Promise<void> => {
+    // Undoing here must not bring back the project of another tab, nor pasting its poses.
+    if (projectName !== activeProjectName) projectService.clearHistory();
     activeProjectName = projectName;
     let json = await storageService.readFile(projectName);
 
@@ -1812,6 +1815,7 @@
     t,
     open: false,
     images: null,
+    room: 240,
     canvas: { width: 64, height: 64 },
     onImport: confirmImport,
     onClose: () => {

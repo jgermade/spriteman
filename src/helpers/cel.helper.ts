@@ -15,6 +15,8 @@
  * but the canvas size from the document metadata.
  */
 
+import { movePixels, pixelBounds } from './bounds.helper';
+
 export type PixelMap = Record<string, string>;
 
 export interface EncodedCel {
@@ -22,6 +24,31 @@ export interface EncodedCel {
   p: string[];
   /** Flat `[runLength, paletteIndex, …]` pairs; index 0 is transparent. */
   r: number[];
+  /** `[left, top, width, height]` described by the runs, when it is not the canvas. */
+  b?: [number, number, number, number];
+}
+
+/** A damaged or hostile file must not ask for more than this. */
+const MAX_BOX_AREA = 1024 * 1024;
+
+/**
+ * Packs the drawing of a rigged part, which may go past the canvas: what is outside while
+ * unposed can be in sight once the part moves.
+ */
+export function encodeDrawing(pixels: PixelMap, width: number, height: number): EncodedCel | null {
+  const box = pixelBounds([pixels]);
+  if (!box || (box.left >= 0 && box.top >= 0 && box.right <= width && box.bottom <= height)) return encodeCel(pixels, width, height);
+  const [boxWidth, boxHeight] = [box.right - box.left, box.bottom - box.top];
+  const cel = encodeCel(movePixels(pixels, -box.left, -box.top), boxWidth, boxHeight);
+  return cel && { ...cel, b: [box.left, box.top, boxWidth, boxHeight] };
+}
+
+export function decodeDrawing(cel: EncodedCel | null | undefined, width: number, height: number): PixelMap {
+  if (!cel?.b) return decodeCel(cel, width, height);
+  if (!Array.isArray(cel.b) || cel.b.length !== 4 || !cel.b.every(Number.isInteger)) return {};
+  const [left, top, boxWidth, boxHeight] = cel.b;
+  if (boxWidth < 1 || boxHeight < 1 || boxWidth * boxHeight > MAX_BOX_AREA) return {};
+  return movePixels(decodeCel(cel, boxWidth, boxHeight), left, top);
 }
 
 /**

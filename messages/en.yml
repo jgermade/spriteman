@@ -356,8 +356,9 @@ import:
   summary_image: "Adds {layers} layer(s)."
   summary_frames: "Adds {layers} layer(s) with {frames} frames."
   summary_sheet: "Adds {layers} layer(s) with {frames} frames."
-  summary_pieces: "Adds {layers} layer(s), one per piece."
+  summary_pieces: "Adds {layers} layer(s), one per piece. Tiny ones go with the nearest."
   summary_canvas: "The canvas grows to {size}."
+  summary_left: "A clip has up to 240 frames: the last {count} will be left out. Start on an earlier frame."
   summary_cropped: The picture does not fit and its edges will be cut. Choose a smaller size.
   confirm: Import
   error_title: The picture could not be imported

@@ -35,6 +35,8 @@
     combineSelection, constrainShape, isSelected, lockAxis, readGesture, selectionEdges, shiftSelection, snapAngle,
   } = await import('../helpers/modifier.helper');
 
+  const { isTyping } = await import('../helpers/shortcut.helper');
+
   let curZoom = canvasService.getZoom();
   type PaintTool = 'pencil' | 'fill' | 'picker' | 'line' | 'rectangle' | 'circle' | 'triangle' | 'selection' | 'replace'
     | 'anchor' | 'joint' | 'rotate' | 'reach' | 'move-part' | 'lasso';
@@ -130,6 +132,9 @@
     // Touch gesture state
     let isTwoFingerGesture = false;
     let isTouchActive = false;
+    /** Tools that act on one point wait for the finger to lift: a second one makes it a zoom. */
+    const TAP_TOOLS = ['joint', 'anchor', 'fill', 'replace', 'picker'];
+    let pendingTap: { x: number; y: number } | null = null;
     // Pen state: while it is in use, touches are the hand resting on the screen.
     let isPenDown = false;
     let lastPenTime = -Infinity;
@@ -374,6 +379,14 @@
         return;
       }
       lasso.push(point);
+      requestPaint();
+    };
+
+    /** An outline that turned out to be something else is dropped, not cut out. */
+    const cancelLasso = () => {
+      if (!lasso) return;
+      lasso = null;
+      isPosing = false;
       requestPaint();
     };
 
@@ -661,6 +674,12 @@
     window.addEventListener('resize', refreshViewRect, listen);
     window.addEventListener('scroll', refreshViewRect, { passive: true, capture: true, signal: teardown.signal });
 
+    /** The canvas keeps the browser from moving the focus, so a typed value is confirmed here. */
+    const leaveField = () => {
+      const field = document.activeElement;
+      if (field instanceof HTMLElement && field.matches('input, select, textarea')) field.blur();
+    };
+
     // Keyboard modifiers
     window.addEventListener('keydown', (e: KeyboardEvent) => {
       let changed = false;
@@ -681,13 +700,13 @@
         changed = true;
       }
       if (e.code === 'Space' && !isSpaceHeld) {
-        if (!(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement)) {
+        if (!isTyping(e.target as any, e.key)) {
           isSpaceHeld = true;
           changed = true;
         }
       }
       // Over the canvas Space is a hand, not a press of the last button used.
-      if (e.code === 'Space' && root.matches(':hover') && !(e.target instanceof HTMLInputElement)) {
+      if (e.code === 'Space' && root.matches(':hover') && !isTyping(e.target as any, e.key)) {
         e.preventDefault();
       }
       if (changed) {
@@ -716,7 +735,7 @@
         changed = true;
       }
       if (e.code === 'Space') {
-        if (root.matches(':hover') && !(e.target instanceof HTMLInputElement)) e.preventDefault();
+        if (root.matches(':hover') && !isTyping(e.target as any, e.key)) e.preventDefault();
         isSpaceHeld = false;
         changed = true;
       }
@@ -737,6 +756,7 @@
       isSpaceHeld = false;
       dragging = null;
       isDraggingLoosePixel = false;
+      cancelLasso();
       endPose();
       updateModeButtons();
       updateCursor();
@@ -757,6 +777,8 @@
         if (e.touches.length === 2) {
           e.preventDefault();
           isTwoFingerGesture = true;
+          pendingTap = null;
+          cancelLasso();
           endPose();
           cancelStroke();
           dragStart = null;
@@ -765,6 +787,12 @@
           initialTouchZoom = canvasService.getZoom();
           lastTouchMidpoint = getTouchMidpoint(e.touches[0], e.touches[1]);
         } else if (e.touches.length === 1 && !isTwoFingerGesture) {
+          leaveField();
+          if (activeTool === 'joint' || (TAP_TOOLS.includes(activeTool) && !movesArtwork())) {
+            e.preventDefault();
+            pendingTap = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+            return;
+          }
           if (startPose(e.touches[0].clientX, e.touches[0].clientY)) {
             e.preventDefault();
             return;
@@ -799,6 +827,9 @@
             canvasService.pan(currentMid.x - lastTouchMidpoint.x, currentMid.y - lastTouchMidpoint.y);
           }
           lastTouchMidpoint = currentMid;
+        } else if (pendingTap && e.touches.length === 1) {
+          e.preventDefault();
+          pendingTap = { x: e.touches[0].clientX, y: e.touches[0].clientY };
         } else if (isPosing && e.touches.length === 1) {
           e.preventDefault();
           movePose(canvasService.getSpritePointAtPointer(e.touches[0].clientX, e.touches[0].clientY, viewRect));
@@ -820,6 +851,14 @@
     const endTouch = () => {
       if (!isTouchActive) return;
       isTouchActive = false;
+      if (pendingTap) {
+        const { x, y } = pendingTap;
+        pendingTap = null;
+        if (!startPose(x, y)) {
+          const pixel = canvasService.getSpritePixelAtPointer(x, y, viewRect);
+          if (pixel) startTool(pixel, canvasService.getColors().primary, canvasService.getSpritePointAtPointer(x, y, viewRect));
+        }
+      }
       endPose();
       endLayerMove();
       if (isDraggingLoosePixel) {
@@ -832,7 +871,11 @@
       lastTouchMidpoint = null;
     };
     root.addEventListener('touchend', endTouch, listen);
-    root.addEventListener('touchcancel', endTouch, listen);
+    root.addEventListener('touchcancel', () => {
+      pendingTap = null;
+      cancelLasso();
+      endTouch();
+    }, listen);
 
     // Wheel: scroll pans, Ctrl/Cmd + scroll zooms around the pointer.
     root.addEventListener(
@@ -857,12 +900,15 @@
     const isOnButton = (e: Event) => !!(e.target as Element | null)?.closest?.('button');
     root.addEventListener('pointerdown', (e: PointerEvent) => {
       if (e.pointerType === 'touch' || isOnButton(e)) return;
+      leaveField();
       refreshViewRect();
       if (e.pointerType === 'pen') {
         isPenDown = true;
         // The hand often lands before the pen: undo what it had started.
         if (isTouchActive) {
           cancelStroke();
+          pendingTap = null;
+          cancelLasso();
           dragStart = null;
           dragEnd = null;
           endTouch();

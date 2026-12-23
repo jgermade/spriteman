@@ -25,6 +25,7 @@ export interface ImportedLayer { name: string; frames: PixelMap[] }
 export interface ImportPlan {
   layers: ImportedLayer[];
   colors: string[];
+  /** Those of the longest layer, even if they do not fit in the clip. */
   frames: number;
   width: number;
   height: number;
@@ -41,7 +42,7 @@ const MAX_CELLS = 64;
 const MIN_PIECE = 6;
 export const MAX_PIECES = 64;
 /** Longest clip the editor allows. */
-const MAX_FRAMES = 240;
+export const MAX_FRAMES = 240;
 const SOLID = 128;
 
 const solidAt = ({ data, width }: Raster, x: number, y: number): boolean => data[(y * width + x) * 4 + 3] >= SOLID;
@@ -191,7 +192,7 @@ export function countColors(raster: Raster): number {
 }
 
 /** Groups touching pixels, diagonals included, from left to right. */
-export function splitPieces(map: PixelMap): PixelMap[] {
+export function splitPieces(map: PixelMap, smallest = MIN_PIECE): PixelMap[] {
   const pending = new Set(Object.keys(map));
   const pieces: PixelMap[] = [];
   for (const start of pending) {
@@ -209,10 +210,28 @@ export function splitPieces(map: PixelMap): PixelMap[] {
         }
       }
     }
-    if (Object.keys(piece).length >= MIN_PIECE) pieces.push(piece);
+    if (Object.keys(piece).length >= smallest) pieces.push(piece);
   }
   const left = new Map(pieces.map((piece) => [piece, pixelBounds([piece])!.left]));
   return pieces.sort((a, b) => left.get(a)! - left.get(b)!);
+}
+
+/**
+ * The pieces a picture is imported as. Specks, and pieces past the limit, go with the nearest
+ * large one: an eye or a spark must not be lost.
+ */
+export function gatherPieces(map: PixelMap): PixelMap[] {
+  const all = splitPieces(map, 1).map((piece) => ({ piece, box: pixelBounds([piece])!, size: Object.keys(piece).length }));
+  const bySize = [...all].sort((a, b) => b.size - a.size);
+  const kept = new Set(bySize.filter(({ size }, i) => i === 0 || (size >= MIN_PIECE && i < MAX_PIECES)));
+  const gap = (a: Bounds, b: Bounds) => Math.hypot(
+    Math.max(0, a.left - b.right, b.left - a.right), Math.max(0, a.top - b.bottom, b.top - a.bottom));
+  for (const small of all) {
+    if (kept.has(small)) continue;
+    const nearest = [...kept].reduce((best, other) => (gap(small.box, other.box) < gap(small.box, best.box) ? other : best));
+    Object.assign(nearest.piece, small.piece);
+  }
+  return all.filter((entry) => kept.has(entry)).map(({ piece }) => piece);
 }
 
 /** Splits `walk-03` into `walk` and 3; null when the name does not end in a number. */
@@ -284,7 +303,7 @@ export function planImport(
   };
   // Frames of different sizes stand on the same floor, centred.
   const join = ({ name, items }: { name: string; items: typeof reduced }) => {
-    const parts = items.slice(0, MAX_FRAMES).map(cut);
+    const parts = items.map(cut);
     const [width, height] = [Math.max(...parts.map((part) => part.width)), Math.max(...parts.map((part) => part.height))];
     const cells = parts.map((part) => shiftPixels(part.cells[0], Math.floor((width - part.width) / 2), height - part.height, width, height));
     return { name, width, height, cells };
@@ -312,7 +331,7 @@ export function planImport(
     const dy = place(cell.height, height, art.top, art.bottom);
     const frames = cells.map((map) => shiftPixels(map, dx, dy, width, height));
     if (options.mode !== 'pieces') return [{ name, frames }];
-    return splitPieces(frames[0]).slice(0, MAX_PIECES).map((piece, i) => ({ name: `${name}_${i + 1}`, frames: [piece] }));
+    return gatherPieces(frames[0]).map((piece, i) => ({ name: `${name}_${i + 1}`, frames: [piece] }));
   });
 
   const used = new Map<string, number>();

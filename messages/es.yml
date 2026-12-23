@@ -356,8 +356,9 @@ import:
   summary_image: "Añade {layers} capa(s)."
   summary_frames: "Añade {layers} capa(s) con {frames} fotogramas."
   summary_sheet: "Añade {layers} capa(s) con {frames} fotogramas."
-  summary_pieces: "Añade {layers} capa(s), una por pieza."
+  summary_pieces: "Añade {layers} capa(s), una por pieza. Las diminutas van con la más cercana."
   summary_canvas: "El lienzo crece a {size}."
+  summary_left: "Una animación tiene como mucho 240 cuadros: los últimos {count} se quedarán fuera. Empieza en un cuadro anterior."
   summary_cropped: La imagen no cabe y se cortarán los bordes. Elige un tamaño menor.
   confirm: Importar
   error_title: No se ha podido importar la imagen

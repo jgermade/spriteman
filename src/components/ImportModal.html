@@ -1,4 +1,4 @@
-<script :setup="{ t, open, images, canvas, onImport, onClose }" type="text/typescript">
+<script :setup="{ t, open, images, canvas, room, onImport, onClose }" type="text/typescript">
   const _d = (module: any) => module?.default ?? module;
   const Modal = _d(await import('./Modal.html'));
   const Icon = _d(await import('./Icon.html'));
@@ -127,6 +127,7 @@
     return `${factor === 1 ? '1:1' : `1/${factor}`} · ${Math.round(cell.width / factor)} × ${Math.round(cell.height / factor)}`;
   };
 
+  $: left = plan ? Math.max(0, plan.frames - (room || 240)) : 0;
   $: grows = !!plan && (plan.width !== canvas.width || plan.height !== canvas.height);
 
   await $mounted();
@@ -188,11 +189,12 @@
         @change="dropBackground = $event.target.checked; applyBackground(); refresh()" />{{ t('import.background') }}</label>
   </section>
 
-  <p :if="!!plan" class="export-summary" :class="{ 'import-warning': plan.cropped || !plan.layers }" data-import="summary">
+  <p :if="!!plan" class="export-summary" :class="{ 'import-warning': plan.cropped || left || !plan.layers }" data-import="summary">
     {{ !plan.layers ? t('import.empty') : [
       t(`import.summary_${mode}`, { layers: plan.layers, frames: plan.frames }),
       grows ? t('import.summary_canvas', { size: `${plan.width} × ${plan.height}` }) : '',
       plan.cropped ? t('import.summary_cropped') : '',
+      left ? t('import.summary_left', { count: left }) : '',
     ].filter(Boolean).join(' ') }}
   </p>
 

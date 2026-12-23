@@ -68,7 +68,7 @@ describe('planning an import', () => {
   it('makes a layer of every loose piece', () => {
     const picture = raster(30, 12, (x, y) => ((x < 4 || (x > 10 && x < 20)) && y < 8 ? red : x === 28 && y === 11 ? red : null));
     const plan = planImport([{ name: 'arm', raster: picture }], { ...options, mode: 'pieces' }, { width: 32, height: 32 });
-    expect(plan.layers.map(({ name, frames }) => [name, Object.keys(frames[0]).length])).toEqual([['arm_1', 32], ['arm_2', 72]]);
+    expect(plan.layers.map(({ name, frames }) => [name, Object.keys(frames[0]).length])).toEqual([['arm_1', 32], ['arm_2', 73]]);
     expect(splitPieces({ '0,0': 'a', '1,1': 'a', '2,2': 'a', '3,3': 'a', '4,4': 'a', '5,5': 'a' })).toHaveLength(1);
   });
 

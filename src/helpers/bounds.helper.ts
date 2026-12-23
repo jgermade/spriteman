@@ -22,6 +22,16 @@ export function pixelBounds(maps: Iterable<PixelMap>): Bounds | null {
   return right > left ? { left, top, right, bottom } : null;
 }
 
+/** Moves the artwork, all of it. */
+export function movePixels(map: PixelMap, dx: number, dy: number): PixelMap {
+  const out: PixelMap = {};
+  for (const key in map) {
+    const comma = key.indexOf(',');
+    out[`${Number(key.slice(0, comma)) + dx},${Number(key.slice(comma + 1)) + dy}`] = map[key];
+  }
+  return out;
+}
+
 /** Moves the artwork and drops what ends up outside the canvas. */
 export function shiftPixels(map: PixelMap, dx: number, dy: number, width: number, height: number): PixelMap {
   const out: PixelMap = {};

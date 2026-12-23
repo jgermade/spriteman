@@ -616,7 +616,9 @@ export function unbakeEdit(
 
   const next = { ...drawing };
   const write = (x: number, y: number, color: string | undefined) => {
-    if (x < 0 || y < 0 || x >= width || y >= height) return;
+    // Where the part was drawn may be off the canvas even if this frame shows it. One canvas
+    // more on each side covers any move and keeps stray points from growing the drawing.
+    if (x < -width || y < -height || x >= width * 2 || y >= height * 2) return;
     if (color === undefined) delete next[`${x},${y}`];
     else next[`${x},${y}`] = color;
   };

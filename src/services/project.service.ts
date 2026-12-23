@@ -1,9 +1,9 @@
 import { $reactive, $toRaw, ReactiveDeepData } from 'jq79';
-import { decodeCel, encodeCel, EncodedCel } from '../helpers/cel.helper';
+import { decodeCel, decodeDrawing, encodeCel, encodeDrawing, EncodedCel } from '../helpers/cel.helper';
 import { parseHexColor } from '../helpers/canvas.helper';
 import { lockAxis } from '../helpers/modifier.helper';
 import { fillGaps, lassoFilter } from '../helpers/split.helper';
-import type { ImportPlan } from '../helpers/image.helper';
+import { MAX_FRAMES, type ImportPlan } from '../helpers/image.helper';
 import { createMorph } from '../helpers/morph.helper';
 import {
   aimDelta,
@@ -36,7 +36,7 @@ import {
   worldMatrix,
 } from '../helpers/rig.helper';
 import { composeArc, composeTrail, SweepSample } from '../helpers/trail.helper';
-import { feetPoint, pixelBounds, resizeShift, shiftPixels } from '../helpers/bounds.helper';
+import { feetPoint, movePixels, pixelBounds, resizeShift, shiftPixels } from '../helpers/bounds.helper';
 import { darkenColor, parseColors, PIXEL_ART_PALETTE } from '../helpers/palette.helper';
 /**
  * Project document state management service.
@@ -364,7 +364,8 @@ class ProjectService {
 
     const getLinkedDescendants = (parentId: string): LayerData[] => {
       const children = this.state.layers.filter(
-        (l) => l.parent_id === parentId && l.relative_to_parent !== false
+        // Rigged parts are drawn from their poses, so moving their pixels would not last.
+        (l) => l.parent_id === parentId && l.relative_to_parent !== false && !l.rig
       );
       let all = [...children];
       for (const ch of children) {
@@ -409,6 +410,9 @@ class ProjectService {
   }
 
   public clearHistory(): void {
+    // Another project: its layers can have the same ids, but they are not the same parts.
+    this.poseClipboard = null;
+    this.dropGestures();
     this.undoStack = [];
     this.redoStack = [];
   }
@@ -502,7 +506,14 @@ class ProjectService {
     return this.redoStack.length > 0;
   }
 
+  /** The drag in progress belongs to a document that is about to be replaced. */
+  private dropGestures(): void {
+    this.poseEdit = null;
+    this.layerDragBaselines = null;
+  }
+
   public undo(): boolean {
+    this.dropGestures();
     const entry = this.undoStack.pop();
     if (!entry) return false;
 
@@ -528,6 +539,7 @@ class ProjectService {
   }
 
   public redo(): boolean {
+    this.dropGestures();
     const entry = this.redoStack.pop();
     if (!entry) return false;
 
@@ -830,8 +842,8 @@ class ProjectService {
   }
 
   /**
-   * How the artwork would move in a canvas of another size, and the names of the clips or
-   * sprites that would lose pixels.
+   * How the artwork would move in a canvas of another size, and the names of the clips
+   * that would lose pixels.
    */
   public planCanvasResize(width: number, height: number): { dx: number; dy: number; cropped: string[] } {
     this.refreshAllClips();
@@ -839,18 +851,18 @@ class ProjectService {
     for (const clip of this.state.animations) {
       art.set(clip.name, Object.values(clip.cels || {}).flatMap((frames) => Object.values($toRaw(frames) as Record<number, PixelMap>)));
     }
-    for (const layer of this.state.layers) {
-      if (layer.rig) art.set(`${layer.name}\u0000`, layer.rig.drawings.map((drawing) => $toRaw(drawing) as PixelMap));
-    }
     const anchor = this.getAnchor();
     const { canvas_width: oldWidth, canvas_height: oldHeight } = this.state.meta;
-    const all = pixelBounds([...art.values()].flat());
+    // Drawings of parts keep what falls outside, so they only count for how far to move.
+    const drawings = this.state.layers.flatMap((layer) => (layer.rig?.drawings ?? []).map((drawing) =>
+      shiftPixels($toRaw(drawing) as PixelMap, 0, 0, oldWidth, oldHeight)));
+    const all = pixelBounds([...[...art.values()].flat(), ...drawings]);
     const dx = resizeShift(anchor.x, oldWidth, width, all?.left ?? 0, all?.right ?? 0);
     const dy = resizeShift(anchor.y, oldHeight, height, all?.top ?? 0, all?.bottom ?? 0);
     const cropped = [...art].filter(([, maps]) => {
       const box = pixelBounds(maps);
       return box && (box.left + dx < 0 || box.top + dy < 0 || box.right + dx > width || box.bottom + dy > height);
-    }).map(([name]) => name.replace('\u0000', ''));
+    }).map(([name]) => name);
     return { dx, dy, cropped: [...new Set(cropped)] };
   }
 
@@ -875,7 +887,7 @@ class ProjectService {
       }
     }
     for (const layer of this.state.layers) {
-      if (layer.rig) layer.rig = { ...layer.rig, joint: move(layer.rig.joint), drawings: layer.rig.drawings.map(shift) };
+      if (layer.rig) layer.rig = { ...layer.rig, joint: move(layer.rig.joint), drawings: layer.rig.drawings.map((map) => movePixels($toRaw(map) as PixelMap, dx, dy)) };
       if (layer.pivot) {
         layer.pivot = move(layer.pivot);
         if (layer.default_transform?.pivot) layer.default_transform.pivot = { ...layer.pivot };
@@ -1150,6 +1162,8 @@ class ProjectService {
     const newFrameIndex = this.state.meta.total_frames;
     for (const layer of this.state.layers) {
       if (layer.rig && layer.poses?.length) {
+        // The frames before the copy keep their pose instead of moving towards it.
+        this.pinPose(layer, newFrameIndex - 1);
         layer.poses = [...layer.poses, { ...this.poseAt(layer, frameIndex), frame: newFrameIndex, easing: 'linear' }];
       }
     }
@@ -1187,6 +1201,11 @@ class ProjectService {
     if (this.state.meta.total_frames <= 1) return;
     if (recordHistory) this.pushUndoSnapshot();
     this.invalidateAllFrames();
+    const last = this.state.meta.total_frames - 1;
+    for (const layer of this.state.layers) {
+      // The frames that stay go on looking the same without the key that goes away.
+      if (layer.poses?.some((key) => key.frame === frameIndex)) this.pinPose(layer, frameIndex < last ? frameIndex + 1 : last - 1);
+    }
     this.remapPoses((frame) => (frame === frameIndex ? null : frame > frameIndex ? frame - 1 : frame));
 
     this.state.layers.forEach((layer) => {
@@ -1372,6 +1391,7 @@ class ProjectService {
     try {
       const { canvas_width: width, canvas_height: height } = this.state.meta;
       if (plan.width !== width || plan.height !== height) this.setCanvasSize(plan.width, plan.height);
+      const room = MAX_FRAMES - frame;
       if (plan.frames > 1) this.setTotalFrames(Math.max(this.state.meta.total_frames, frame + plan.frames));
 
       // The empty layer a new project comes with takes the first picture.
@@ -1386,7 +1406,7 @@ class ProjectService {
         layer.name = name;
         const cels: Record<number, PixelMap> = {};
         if (frames.length === 1) for (let at = 0; at < total; at++) cels[at] = frames[0];
-        else frames.forEach((cel, i) => { cels[frame + i] = cel; });
+        else frames.slice(0, room).forEach((cel, i) => { cels[frame + i] = cel; });
         layer.frame_pixels = cels;
       });
       const fresh = plan.colors.filter((color) => !this.state.colors.includes(color));
@@ -1517,7 +1537,7 @@ class ProjectService {
       const { frame_pixels: _cels, poses: _poses, groups: _groups, rig, ...rest } = $toRaw(layer) as LayerData;
       const copy: LayerData = { ...JSON.parse(JSON.stringify(rest)), id: ids.get(layer.id)!, name: names.get(layer.id)!, frame_pixels: {} };
       copy.parent_id = ids.get(layer.parent_id ?? '') ?? layer.parent_id;
-      if (rig) copy.rig = { ...rig, joint: move(rig.joint), drawings: rig.drawings.map(redraw) };
+      if (rig) copy.rig = { ...rig, joint: move(rig.joint), drawings: rig.drawings.map((map) => darkenPixels(movePixels($toRaw(map) as PixelMap, dx, dy), options.darken)) };
       if (copy.pivot) copy.pivot = move(copy.pivot);
       if (copy.default_transform?.pivot) copy.default_transform.pivot = move(copy.default_transform.pivot);
       // The rest of the copy is placed relative to its first layer, which already moves.
@@ -1775,6 +1795,11 @@ class ProjectService {
 
     if (!this.layerDragBaselines || this.layerDragTargetId !== layerId) {
       this.startLayerTranslation(layerId, fIdx);
+      if (this.poseEdit) {
+        this.nudgePoseEdit(deltaX, deltaY);
+        if (isFinal) this.finishPoseEdit();
+        return;
+      }
     }
 
     this.layerDragCumulativeDelta.x += deltaX;
@@ -2124,7 +2149,8 @@ class ProjectService {
 
     const getLinkedDescendants = (parentId: string): LayerData[] => {
       const children = this.state.layers.filter(
-        (l) => l.parent_id === parentId && l.relative_to_parent !== false
+        // Rigged parts are drawn from their poses, so moving their pixels would not last.
+        (l) => l.parent_id === parentId && l.relative_to_parent !== false && !l.rig
       );
       let all = [...children];
       for (const ch of children) {
@@ -2334,6 +2360,14 @@ class ProjectService {
     this.rebakeAllFrames();
     this.updateJson();
     this.notify();
+  }
+
+  /** Makes a key of what a frame shows, unless it has one. */
+  private pinPose(layer: LayerData, frame: number): void {
+    const keys = layer.poses || [];
+    if (!keys.length || keys.some((key) => key.frame === frame)) return;
+    const easing = keys.filter((key) => key.frame < frame).at(-1)?.easing ?? 'linear';
+    layer.poses = [...keys, { ...this.poseAt(layer, frame), frame, easing }].sort((a, b) => a.frame - b.frame);
   }
 
   /** Moves pose keys along with their frames; a null target drops the key. */
@@ -2580,8 +2614,10 @@ class ProjectService {
       if (!layer.rig) continue;
       const opposite = swapSides ? oppositeName(layer.name) : null;
       const source = opposite && this.state.layers.find((l) => l.rig && l.name.toLowerCase() === opposite);
-      const pose = this.poseClipboard.get(source ? source.id : layer.id);
-      if (!pose) continue;
+      const copied = this.poseClipboard.get(source ? source.id : layer.id);
+      if (!copied) continue;
+      // The drawing may be gone since then, for example by undoing it.
+      const pose = copied.drawing < layer.rig.drawings.length ? copied : { ...copied, drawing: this.poseAt(layer, frame).drawing };
       // Drawings belong to their own part, so a swapped limb keeps the one it shows.
       this.writeKey(layer, frame, source ? { ...pose, drawing: this.poseAt(layer, frame).drawing } : pose);
     }
@@ -2866,7 +2902,7 @@ class ProjectService {
 
   /** Sets the clip length in one step instead of adding or deleting frames one by one. */
   public setTotalFrames(count: number): void {
-    const next = Math.max(1, Math.min(240, Math.floor(count) || 1));
+    const next = Math.max(1, Math.min(MAX_FRAMES, Math.floor(count) || 1));
     if (next === this.state.meta.total_frames) return;
     this.pushUndoSnapshot();
     while (this.state.meta.total_frames < next) {
@@ -2886,7 +2922,7 @@ class ProjectService {
   public spreadFrames(step: number): void {
     const total = this.state.meta.total_frames;
     const next = this.isLooping() ? total * step : (total - 1) * step + 1;
-    if (step < 2 || next === total || next > 240) return;
+    if (step < 2 || next === total || next > MAX_FRAMES) return;
     const before = this.getRawJson();
     for (let at = this.isLooping() ? total : total - 1; at > 0; at--) {
       for (let i = 1; i < step; i++) this.insertFrame(at, true, false, false);
@@ -3420,25 +3456,25 @@ class ProjectService {
     }
   }
 
-  private encodeCached(pixels: PixelMap): EncodedCel | null {
+  private encodeCached(pixels: PixelMap, isDrawing = false): EncodedCel | null {
     const cel = $toRaw(pixels) as PixelMap;
     const { canvas_width: width, canvas_height: height } = this.state.meta;
     let cached = encodedCels.get(cel);
     // The canvas size is part of the encoding, so a resize invalidates the cache.
     if (!cached || cached.width !== width || cached.height !== height) {
-      cached = { width, height, encoded: encodeCel(cel, width, height) };
+      cached = { width, height, encoded: (isDrawing ? encodeDrawing : encodeCel)(cel, width, height) };
       encodedCels.set(cel, cached);
     }
     return cached.encoded;
   }
 
   private encodeRig(rig: LayerRig): object {
-    return { ...rig, joint: { ...rig.joint }, drawings: rig.drawings.map((drawing) => this.encodeCached(drawing)) };
+    return { ...rig, joint: { ...rig.joint }, drawings: rig.drawings.map((drawing) => this.encodeCached(drawing, true)) };
   }
 
   private decodeRig(rig: any): LayerRig {
     const { canvas_width: width, canvas_height: height } = this.state.meta;
-    const drawings = (rig.drawings || []).map((cel: EncodedCel | null) => decodeCel(cel, width, height));
+    const drawings = (rig.drawings || []).map((cel: EncodedCel | null) => decodeDrawing(cel, width, height));
     return {
       joint: { x: rig.joint?.x ?? Math.floor(width / 2), y: rig.joint?.y ?? Math.floor(height / 2) },
       drawings: drawings.length ? drawings : [{}],
