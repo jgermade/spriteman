@@ -1,0 +1,170 @@
+    /* Options of the active tool, above the canvas. */
+    .context-bar {
+      display: flex;
+      flex-wrap: wrap;
+      flex-shrink: 0;
+      align-items: center;
+      gap: 0.35rem 0.8rem;
+      min-height: 41px;
+      padding: 5px 10px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--panel-border);
+    }
+
+    .context-bar [hidden] { display: none; }
+
+    .context-bar .btn-paint-tool { width: 30px; height: 30px; }
+
+    .context-bar .paint-tools, .context-bar .paint-actions { gap: 0.25rem; flex-wrap: nowrap; }
+
+    .context-bar .paint-option { white-space: nowrap; }
+
+    .context-bar .brush-panel, .context-bar .split-panel {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.35rem 0.9rem;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: none;
+    }
+
+    .context-bar .brush-size { grid-template-columns: auto 170px 2.4rem; }
+
+    /* Wide enough for every size to be a target of its own. */
+    .context-bar .brush-size input { width: 170px; }
+
+    .context-bar .split-panel .rig-hint { flex-basis: auto; }
+
+    .context-bar .split-panel .rig-field { display: flex; align-items: center; gap: 0.4rem; }
+
+    .sprite-bar-wrapper { margin-left: auto; }
+
+    .sprite-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.6rem; }
+
+    .bar-field {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    .bar-field input {
+      width: 58px;
+      height: 28px;
+      padding: 0 0.35rem;
+      border: 1px solid var(--panel-border);
+      border-radius: 5px;
+      background: var(--panel-alt);
+      color: var(--text);
+      font-size: 0.78rem;
+    }
+
+    .bar-field input:focus-visible { outline: 2px solid var(--accent) !important; outline-offset: 1px; }
+
+    .bar-field output { min-width: 2.6rem; text-align: center; font-variant-numeric: tabular-nums; }
+
+    .context-bar .rig-button { height: 28px; white-space: nowrap; }
+
+    /* Tools, next to the canvas. */
+    .tool-bar {
+      display: flex;
+      flex: 0 0 auto;
+      flex-flow: column wrap;
+      align-content: flex-start;
+      gap: 8px;
+      height: 100%;
+      padding: 8px 6px;
+      background: var(--panel);
+      border-right: 1px solid var(--panel-border);
+    }
+
+    .tool-group {
+      display: grid;
+      gap: 4px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--panel-border);
+    }
+
+    .tool-bar .btn-paint-tool { width: 32px; height: 32px; }
+
+    /* Under the pointer is not the same as in use. */
+    .tool-bar .btn-paint-tool:hover:not(.is-active) { background: none; border-color: var(--text-muted); color: var(--text); }
+
+    .tool-bar .shape-picker .shape-trigger { border-radius: 6px; }
+
+    /* A corner of the button opens the list, as there is no room beside it. */
+    .tool-bar .shape-picker .shape-menu-toggle {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      width: 13px;
+      height: 13px;
+      border: 0;
+      border-radius: 4px 0 6px 0;
+    }
+
+    .tool-bar .shape-menu { top: 0; right: auto; left: 38px; }
+
+    .tool-colors {
+      position: relative;
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      border: 0;
+      background: none;
+      cursor: pointer;
+    }
+
+    .tool-colors:focus-visible { outline: 2px solid var(--accent) !important; outline-offset: 2px; }
+
+    .tool-color {
+      position: absolute;
+      width: 21px;
+      height: 21px;
+      border: 2px solid #cbd5e1;
+      border-radius: 5px;
+    }
+
+    .tool-color.is-primary { left: 0; top: 0; }
+
+    .tool-color.is-secondary { right: 0; bottom: 0; }
+
+    .tool-color.is-eraser {
+      background-image: linear-gradient(135deg, transparent 44%, #ef4444 44%, #ef4444 56%, transparent 56%);
+    }
+
+    /* Layers do not scroll away with the panels under them. */
+    .sidebar-docked-panel > .hierarchy-wrapper {
+      flex: 0 0 auto;
+      display: flex;
+      max-height: 42%;
+      padding: 0.65rem 0.65rem 0;
+    }
+
+    .sidebar-docked-panel .hierarchy-panel {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    .sidebar-docked-panel .layer-list { overflow-y: auto; min-height: 0; scrollbar-width: thin; scrollbar-color: #223247 transparent; }
+
+    .sidebar-scrollable.is-posing .rig-wrapper { order: -1; }
+
+    /* Everything on one line, or the tools would move when changing from one to another. */
+    @media (min-width: 761px) and (max-width: 1420px) {
+      .context-bar .bar-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      .context-bar .brush-size { grid-template-columns: 170px 2.4rem; }
+      .context-bar { gap: 0.35rem 0.5rem; }
+      .context-bar .brush-panel, .context-bar .split-panel { gap: 0.35rem 0.6rem; }
+      .context-bar .bar-field input { width: 50px; }
+    }
+
+    @media (max-width: 760px) {
+      .sidebar-docked-panel > .hierarchy-wrapper { max-height: none; }
+    }

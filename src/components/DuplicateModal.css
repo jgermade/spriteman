@@ -1,0 +1,19 @@
+    .duplicate-form { display: grid; gap: 0.7rem; }
+
+    .duplicate-preview {
+      /* Its own proportions, so that dragging can be measured on its width. */
+      width: min(100%, 260px * var(--shape, 1));
+      justify-self: center;
+      image-rendering: pixelated;
+      background: #ffffff;
+      border: 1px solid #26364c;
+      border-radius: 6px;
+      cursor: move;
+      touch-action: none;
+    }
+
+    .duplicate-row { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 0.6rem; }
+
+    .duplicate-field { display: grid; gap: 0.3rem; min-width: 0; font-size: 0.78rem; color: #cbd5e1; }
+
+    .duplicate-field > * { box-sizing: border-box; width: 100%; min-width: 0; }

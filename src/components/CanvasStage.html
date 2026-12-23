@@ -14,13 +14,48 @@
   onTranslateLayer,
   onStartMovePixel,
   onMovePixel,
-  onZoomChange
+  onZoomChange,
+  onToolChange,
+  onSetAnchor,
+  onPoseStart,
+  onPoseMove,
+  onPoseEnd,
+  onLasso,
+  onPickLayer,
+  onGrabLayer,
+  getLayerAt,
+  onBrushSize,
+  onOpenQuickMenu,
+  activeLayerName
 }" type="text/typescript">
-  const { getFloodFillPixels, getLinePixels, getShapePixels, getTouchDistance, getTouchMidpoint, parsePixelKey } = await import('../helpers/canvas.helper');
+  const { getFloodFillPixels, getShapePixels, getTouchDistance, getTouchMidpoint, parsePixelKey } = await import('../helpers/canvas.helper');
+  const { pixelBounds } = await import('../helpers/bounds.helper');
+  const { BrushStroke, stampPixels } = await import('../helpers/brush.helper');
+  const {
+    combineSelection, constrainShape, isSelected, lockAxis, readGesture, selectionEdges, shiftSelection, snapAngle,
+  } = await import('../helpers/modifier.helper');
+
+  const { isTyping } = await import('../helpers/shortcut.helper');
 
   let curZoom = canvasService.getZoom();
-  type PaintTool = 'pencil' | 'fill' | 'picker' | 'line' | 'rectangle' | 'circle' | 'triangle' | 'selection' | 'replace';
+  type PaintTool = 'pencil' | 'fill' | 'picker' | 'line' | 'rectangle' | 'circle' | 'triangle' | 'selection' | 'replace'
+    | 'anchor' | 'joint' | 'rotate' | 'reach' | 'move-part' | 'lasso';
+  const POSE_TOOLS = ['joint', 'rotate', 'reach', 'move-part'];
   let activeTool: PaintTool = 'pencil';
+  const HINTS: Record<string, string> = {
+    pencil: 'pencil', selection: 'selection', lasso: 'lasso', line: 'line', rectangle: 'shape', circle: 'shape', triangle: 'shape', rotate: 'rotate', 'move-part': 'move',
+  };
+  // What the status line explains: the tool, or the key that is being held.
+  let hintTool = 'pencil';
+  let hintGesture = '';
+  let hintLayer = '';
+  // The list goes in the margin of the drawing, never over it.
+  let hintFits = true;
+  $: hintLines = (() => {
+    const own = hintTool === 'other' ? [] : t(`hints.${hintTool}`).split(' • ');
+    const taken = own.map((line: string) => line.split(':')[0]);
+    return [...own, ...t('hints.common').split(' • ').filter((line: string) => !taken.includes(line.split(':')[0]))];
+  })();
 
   // Assigned once the stage is mounted; releases every window listener it registered.
   let dispose: () => void = () => {};
@@ -48,8 +83,17 @@
     let isAltHeld = false;
     let layerTarget = false;
     let moveMode = false;
-    const targetsLayer = () => layerTarget || isShiftHeld;
-    const movesArtwork = () => moveMode || isCtrlHeld;
+    const held = () => ({ shift: isShiftHeld, ctrl: isCtrlHeld || isCmdHeld, alt: isAltHeld, space: isSpaceHeld });
+    const gesture = () => readGesture(held(), activeTool);
+    /** The gesture in progress: letting go of the key halfway does not change it. */
+    let dragging: { kind: string; x: number; y: number; value: number; moved: boolean } | null = null;
+    /** The two buttons over the canvas do for fingers what the keys do for a hand. */
+    const targetsLayer = () => layerTarget;
+    const movesArtwork = () => moveMode;
+    /** Where the last stroke ended; Shift goes on from there with a straight line. */
+    let lastPoint: { x: number; y: number } | null = null;
+    let lineStart: { x: number; y: number } | null = null;
+    let hovered: { id: string; name: string; pixels: Record<string, string> } | null = null;
 
     let isMouseDown = false;
     let isMousePanning = false;
@@ -58,6 +102,7 @@
     let isMovingLayer = false;
     let layerDragStartClient = { x: 0, y: 0 };
     let layerDragTotalDisplacement = { x: 0, y: 0 };
+    let layerMoved = false;
 
     let isSpaceHeld = false;
     let isDraggingLoosePixel = false;
@@ -68,19 +113,33 @@
     let referenceDragMoved = false;
     let referenceDragStartedExisting = false;
 
+    let isPosing = false;
+    let lasso: Array<{ x: number; y: number }> | null = null;
     let isPainting = false;
     let currentPaintColor = '#000000';
-    let lastPaintedPixel: { x: number; y: number } | null = null;
-    let currentStrokePixels: Array<{ x: number; y: number }> = [];
+    let stroke: InstanceType<typeof BrushStroke> | null = null;
+    // What the preview covered, to give it back when a pixel leaves the stroke.
+    const strokeOriginals = new Map<string, string | null>();
     let dragStart: { x: number; y: number } | null = null;
     let dragEnd: { x: number; y: number } | null = null;
     let movingSelection = false;
-    let selection: { left: number; top: number; right: number; bottom: number } | null = null;
+    let selection: import('../helpers/modifier.helper').Selection | null = null;
+    let selectionMode: 'new' | 'add' | 'subtract' = 'new';
+    let outlined: { of: object; path: Path2D } | null = null;
     let clipboard: Record<string, string> = {};
     let clipboardOrigin = { x: 0, y: 0 };
 
     // Touch gesture state
     let isTwoFingerGesture = false;
+    let isTouchActive = false;
+    /** Tools that act on one point wait for the finger to lift: a second one makes it a zoom. */
+    const TAP_TOOLS = ['joint', 'anchor', 'fill', 'replace', 'picker'];
+    let pendingTap: { x: number; y: number } | null = null;
+    // Pen state: while it is in use, touches are the hand resting on the screen.
+    let isPenDown = false;
+    let lastPenTime = -Infinity;
+    const PALM_DELAY = 700;
+    const isPalm = () => isPenDown || performance.now() - lastPenTime < PALM_DELAY;
     let initialTouchDistance = 0;
     let initialTouchZoom = 6;
     let lastTouchMidpoint: { x: number; y: number } | null = null;
@@ -120,6 +179,53 @@
       });
       const origin = canvasService.getArtboardOrigin(cssWidth, cssHeight);
       const zoom = canvasService.getZoom();
+      if (lasso && lasso.length > 1) {
+        ctx.beginPath();
+        for (const point of lasso) ctx.lineTo(origin.x + point.x * zoom, origin.y + point.y * zoom);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.15)';
+        ctx.fill();
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      const colorNow = canvasService.getColors().primary;
+      const fits = cssWidth - origin.x - canvasService.getCanvasSize().width * zoom > 225;
+      if (fits !== hintFits) hintFits = fits;
+      const showPixels = (points: Iterable<{ x: number; y: number }>, color: string, alpha: number) => {
+        ctx.fillStyle = color === '__eraser__' ? 'rgba(239, 68, 68, 0.6)' : color;
+        ctx.globalAlpha = alpha;
+        for (const point of points) ctx.fillRect(origin.x + point.x * zoom, origin.y + point.y * zoom, zoom, zoom);
+        ctx.globalAlpha = 1;
+      };
+      if (hovered && !isMovingLayer && !isPosing) {
+        showPixels(Object.keys(hovered.pixels).map((key) => parsePixelKey(key)!).filter(Boolean), '#38bdf8', 0.4);
+      }
+      const hover = canvasService.getHoverPixel();
+      if (gesture() === 'line' && lastPoint && hover && !isPainting && !isAllLayersSelected?.()) {
+        const { width, height } = canvasService.getCanvasSize();
+        const from = { x: Math.floor(lastPoint.x), y: Math.floor(lastPoint.y) };
+        showPixels(getShapePixels('line', from, held().ctrl ? snapAngle(from, hover) : hover, width, height), colorNow, 0.5);
+      }
+      if (selection && activeTool === 'selection') {
+        if (outlined?.of !== selection) {
+          const path = new Path2D();
+          for (const [x, y, toX, toY] of selectionEdges(selection)) {
+            path.moveTo(x, y);
+            path.lineTo(toX, toY);
+          }
+          outlined = { of: selection, path };
+        }
+        const shown = new Path2D();
+        shown.addPath(outlined.path, new DOMMatrix([zoom, 0, 0, zoom, origin.x, origin.y]));
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 3]);
+        ctx.stroke(shown);
+        ctx.setLineDash([]);
+      }
       if (dragStart && dragEnd && activeTool !== 'pencil') {
         if (activeTool === 'selection') {
           const left = Math.min(dragStart.x, dragEnd.x);
@@ -134,19 +240,10 @@
         } else if (['line', 'rectangle', 'circle', 'triangle'].includes(activeTool)) {
           const { width, height } = canvasService.getCanvasSize();
           const filled = !!root.closest('.app-container')?.querySelector<HTMLInputElement>('.shape-filled')?.checked;
-          const points = getShapePixels(activeTool as 'line' | 'rectangle' | 'circle' | 'triangle', dragStart, dragEnd, width, height, filled);
-          ctx.fillStyle = currentPaintColor === '__eraser__' ? 'rgba(239, 68, 68, 0.6)' : currentPaintColor;
-          ctx.globalAlpha = 0.65;
-          for (const point of points) ctx.fillRect(origin.x + point.x * zoom, origin.y + point.y * zoom, zoom, zoom);
-          ctx.globalAlpha = 1;
+          const { start, end } = constrainShape(activeTool, dragStart, dragEnd, held());
+          const points = getShapePixels(activeTool as 'line' | 'rectangle' | 'circle' | 'triangle', start, end, width, height, filled);
+          showPixels(points, currentPaintColor, 0.65);
         }
-      } else if (selection && activeTool === 'selection') {
-        ctx.strokeStyle = '#0284c7';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([4, 3]);
-        ctx.strokeRect(origin.x + selection.left * zoom, origin.y + selection.top * zoom,
-          (selection.right - selection.left + 1) * zoom, (selection.bottom - selection.top + 1) * zoom);
-        ctx.setLineDash([]);
       }
     };
 
@@ -164,16 +261,36 @@
       }
     };
 
+    /** Keeps the status line and the layer under the pointer in step with the keys. */
+    const updateGesture = () => {
+      const kind = dragging?.kind ?? gesture() ?? '';
+      const pixel = canvasService.getHoverPixel();
+      const next = kind === 'move-layer' && pixel && !isAllLayersSelected?.() && !isSelected(selection, pixel) ? getLayerAt?.(pixel) ?? null : null;
+      if (next?.id !== hovered?.id || next?.pixels !== hovered?.pixels) {
+        hovered = next;
+        requestPaint();
+      }
+      hintGesture = kind;
+      hintLayer = next?.name ?? '';
+    };
+
+    const GESTURE_CURSORS: Record<string, string> = { pan: 'grab', zoom: 'zoom-in', 'brush-size': 'ew-resize', 'pick-color': 'copy', 'move-layer': 'move' };
+
     const updateCursor = () => {
+      updateGesture();
       let next = activeTool === 'fill' ? 'cell' : activeTool === 'picker' ? 'copy' : 'crosshair';
-      if (isDraggingReference) {
+      if (isDraggingReference || isPosing) {
         next = 'grabbing';
       } else if (isMovingLayer) {
         next = 'grabbing';
       } else if (isDraggingLoosePixel) {
         next = 'grabbing';
-      } else if (isSpaceHeld || isMousePanning) {
-        next = isMousePanning ? 'grabbing' : 'grab';
+      } else if (isMousePanning) {
+        next = 'grabbing';
+      } else if (GESTURE_CURSORS[hintGesture]) {
+        next = GESTURE_CURSORS[hintGesture];
+      } else if (POSE_TOOLS.includes(activeTool)) {
+        next = activeTool === 'joint' ? 'crosshair' : 'grab';
       } else if (movesArtwork() && activeTool === 'selection') {
         next = 'move';
       } else if (movesArtwork() && targetsLayer()) {
@@ -194,9 +311,36 @@
       canvasService.resetView(cssWidth, cssHeight);
     };
 
-    const paintPixelAt = (x: number, y: number) => {
-      currentStrokePixels.push({ x, y });
-      canvasService.paintPixel(x, y, currentPaintColor === '__eraser__' ? null : currentPaintColor);
+    /** The selection if there is one, otherwise what is drawn on this frame. */
+    const handleFit = () => {
+      const area = activeTool === 'selection' && selection
+        ? { left: selection.left, top: selection.top, right: selection.right + 1, bottom: selection.bottom + 1 }
+        : pixelBounds([canvasService.getFramePixels()]);
+      canvasService.toggleFit(area, cssWidth, cssHeight);
+    };
+
+    const previewStroke = ({ add, remove }: { add: Array<{ x: number; y: number }>; remove: Array<{ x: number; y: number }> }) => {
+      for (const { x, y } of remove) canvasService.paintPixel(x, y, strokeOriginals.get(`${x},${y}`) ?? null);
+      for (const { x, y } of add) {
+        if (!isOnCanvas({ x, y })) continue;
+        const key = `${x},${y}`;
+        if (!strokeOriginals.has(key)) strokeOriginals.set(key, canvasService.getFramePixels()[key] ?? null);
+        canvasService.paintPixel(x, y, currentPaintColor === '__eraser__' ? null : currentPaintColor);
+      }
+    };
+
+    const isOnCanvas = ({ x, y }: { x: number; y: number }) => {
+      const { width, height } = canvasService.getCanvasSize();
+      return x >= 0 && y >= 0 && x < width && y < height;
+    };
+
+    const startStroke = (point: { x: number; y: number }, color: string, pressure: number | null, brush = canvasService.getBrush()) => {
+      currentPaintColor = color;
+      isPainting = true;
+      strokeOriginals.clear();
+      stroke = new BrushStroke(brush);
+      lastPoint = point;
+      previewStroke(stroke.moveTo(point, pressure));
     };
 
     const fillAt = (pixel: { x: number; y: number }, color: string) => {
@@ -208,40 +352,91 @@
       if (pixels.length) onPaintStroke?.(pixels, color);
     };
 
-    const withinSelection = (pixel: { x: number; y: number }) => selection &&
-      pixel.x >= selection.left && pixel.x <= selection.right && pixel.y >= selection.top && pixel.y <= selection.bottom;
+    const withinSelection = (pixel: { x: number; y: number }) => isSelected(selection, pixel);
 
     const selectedPixels = () => Object.fromEntries(Object.entries(getPaintLayerPixels?.() || {}).filter(([key]) => {
       const point = parsePixelKey(key);
       return point && withinSelection(point);
     }));
 
-    const startTool = (pixel: { x: number; y: number }, color: string) => {
+    /** Pose tools work on whole parts and may start or end outside the artboard. */
+    const startPose = (clientX: number, clientY: number): boolean => {
+      if (isAllLayersSelected?.()) return false;
+      if (activeTool === 'lasso') {
+        lasso = [canvasService.getSpritePointAtPointer(clientX, clientY, viewRect)];
+        isPosing = true;
+        return true;
+      }
+      if (!POSE_TOOLS.includes(activeTool)) return false;
+      isPosing = onPoseStart?.(activeTool, canvasService.getSpritePointAtPointer(clientX, clientY, viewRect)) === true;
+      updateCursor();
+      return true;
+    };
+
+    const movePose = (point: { x: number; y: number }) => {
+      if (!lasso) {
+        onPoseMove?.(point, isShiftHeld);
+        return;
+      }
+      lasso.push(point);
+      requestPaint();
+    };
+
+    /** An outline that turned out to be something else is dropped, not cut out. */
+    const cancelLasso = () => {
+      if (!lasso) return;
+      lasso = null;
+      isPosing = false;
+      requestPaint();
+    };
+
+    const endPose = () => {
+      if (!isPosing) return;
+      isPosing = false;
+      if (lasso) {
+        const outline = lasso;
+        lasso = null;
+        updateCursor();
+        requestPaint();
+        if (outline.length > 2) onLasso?.(outline);
+        return;
+      }
+      onPoseEnd?.();
+      updateCursor();
+    };
+
+    const pickAt = (pixel: { x: number; y: number }, secondary: boolean) => {
+      const picked = canvasService.getFramePixels()[`${pixel.x},${pixel.y}`];
+      if (picked) onPickColor?.(picked, secondary);
+    };
+
+    const startTool = (pixel: { x: number; y: number }, color: string, point = { x: pixel.x + 0.5, y: pixel.y + 0.5 }, pressure: number | null = null) => {
       if (isAllLayersSelected?.() && activeTool !== 'picker' && activeTool !== 'replace') return;
       currentPaintColor = color;
       if (activeTool === 'picker') {
-        const picked = canvasService.getFramePixels()[`${pixel.x},${pixel.y}`];
-        if (picked) onPickColor?.(picked);
+        pickAt(pixel, false);
       } else if (activeTool === 'replace') {
         onReplaceAt?.(pixel, color);
+      } else if (activeTool === 'anchor') {
+        onSetAnchor?.(point);
       } else if (activeTool === 'fill') {
         fillAt(pixel, color);
       } else if (activeTool === 'selection') {
-        movingSelection = movesArtwork() && !!withinSelection(pixel);
-        if (movesArtwork() && !movingSelection) return;
+        const kind = gesture();
+        const moves = movesArtwork() || kind === 'move-layer';
+        movingSelection = moves && withinSelection(pixel);
+        if (moves && !movingSelection) return;
         dragStart = pixel;
         dragEnd = pixel;
-        if (!movingSelection) selection = null;
+        selectionMode = kind === 'select-add' ? 'add' : kind === 'select-subtract' ? 'subtract' : 'new';
+        if (!movingSelection && selectionMode === 'new') selection = null;
         requestPaint();
       } else if (activeTool !== 'pencil') {
         dragStart = pixel;
         dragEnd = pixel;
         requestPaint();
       } else {
-        isPainting = true;
-        lastPaintedPixel = pixel;
-        currentStrokePixels = [];
-        paintPixelAt(pixel.x, pixel.y);
+        startStroke(point, color, pressure);
       }
     };
 
@@ -253,8 +448,7 @@
       dragEnd = null;
       if (activeTool === 'selection') {
         if (movingSelection && selection) {
-          const dx = end.x - start.x;
-          const dy = end.y - start.y;
+          const [dx, dy] = isShiftHeld ? lockAxis(end.x - start.x, end.y - start.y) : [end.x - start.x, end.y - start.y];
           const { width, height } = canvasService.getCanvasSize();
           const source = selectedPixels();
           if (dx || dy) {
@@ -270,22 +464,19 @@
               }
               return result;
             });
-            selection = {
-              left: Math.max(0, Math.min(width - 1, selection.left + dx)),
-              right: Math.max(0, Math.min(width - 1, selection.right + dx)),
-              top: Math.max(0, Math.min(height - 1, selection.top + dy)),
-              bottom: Math.max(0, Math.min(height - 1, selection.bottom + dy)),
-            };
+            selection = shiftSelection(selection, dx, dy, width, height);
           }
         } else {
-          selection = { left: Math.min(start.x, end.x), right: Math.max(start.x, end.x),
-            top: Math.min(start.y, end.y), bottom: Math.max(start.y, end.y) };
+          const area = { left: Math.min(start.x, end.x), right: Math.max(start.x, end.x),
+            top: Math.min(start.y, end.y), bottom: Math.max(start.y, end.y), cells: null };
+          selection = selectionMode === 'new' ? area : combineSelection(selection, area, selectionMode);
         }
         movingSelection = false;
       } else {
         const { width, height } = canvasService.getCanvasSize();
         const filled = !!root.closest('.app-container')?.querySelector<HTMLInputElement>('.shape-filled')?.checked;
-        const pixels = getShapePixels(activeTool as 'line' | 'rectangle' | 'circle' | 'triangle', start, end, width, height, filled);
+        const shape = constrainShape(activeTool, start, end, held());
+        const pixels = getShapePixels(activeTool as 'line' | 'rectangle' | 'circle' | 'triangle', shape.start, shape.end, width, height, filled);
         if (pixels.length) onPaintStroke?.(pixels, currentPaintColor);
       }
       requestPaint();
@@ -297,7 +488,7 @@
         isMovingLayer = true;
         layerDragStartClient = { x: clientX, y: clientY };
         layerDragTotalDisplacement = { x: 0, y: 0 };
-        onStartTranslateLayer?.();
+        layerMoved = false;
       } else {
         if (!getPaintLayerPixels?.()[`${pixel.x},${pixel.y}`]) return true;
         isDraggingLoosePixel = true;
@@ -313,11 +504,15 @@
     const moveArtworkTo = (clientX: number, clientY: number) => {
       if (isMovingLayer) {
         const zoom = canvasService.getZoom();
-        const totalDx = Math.round((clientX - layerDragStartClient.x) / zoom);
-        const totalDy = Math.round((clientY - layerDragStartClient.y) / zoom);
+        let totalDx = Math.round((clientX - layerDragStartClient.x) / zoom);
+        let totalDy = Math.round((clientY - layerDragStartClient.y) / zoom);
+        if (isShiftHeld) [totalDx, totalDy] = lockAxis(totalDx, totalDy);
         const stepDx = totalDx - layerDragTotalDisplacement.x;
         const stepDy = totalDy - layerDragTotalDisplacement.y;
         if (stepDx || stepDy) {
+          // Only a real movement is worth an undo step: a click just picks the layer.
+          if (!layerMoved) onStartTranslateLayer?.();
+          layerMoved = true;
           layerDragTotalDisplacement = { x: totalDx, y: totalDy };
           onTranslateLayer?.(stepDx, stepDy, false);
         }
@@ -330,25 +525,138 @@
       }
     };
 
-    const paintLineTo = (pixel: { x: number; y: number }) => {
-      const points = lastPaintedPixel
-        ? getLinePixels(lastPaintedPixel.x, lastPaintedPixel.y, pixel.x, pixel.y)
-        : [pixel];
-      for (const point of points) {
-        paintPixelAt(point.x, point.y);
+    const endLayerMove = () => {
+      if (!isMovingLayer) return;
+      isMovingLayer = false;
+      if (layerMoved) onTranslateLayer?.(0, 0, true);
+    };
+
+    /** Draws the stroke again as a straight line, from where it began to `point`. */
+    const stretchLine = (point: { x: number; y: number }) => {
+      if (!lineStart) return;
+      const centre = ({ x, y }: { x: number; y: number }) => ({ x: Math.floor(x) + 0.5, y: Math.floor(y) + 0.5 });
+      const from = centre(lineStart);
+      const to = held().ctrl ? snapAngle(from, centre(point)) : centre(point);
+      restoreCanvas();
+      strokeOriginals.clear();
+      stroke = new BrushStroke(canvasService.getBrush());
+      previewStroke(stroke.moveTo(from));
+      previewStroke(stroke.moveTo(to));
+      lastPoint = to;
+    };
+
+    /** Starts what the held keys ask for. False when they leave the tool as it is. */
+    const startGesture = (e: PointerEvent, pixel: { x: number; y: number } | null): boolean => {
+      const kind = gesture();
+      if (!kind) return false;
+      const begin = (value = 0) => { dragging = { kind, x: e.clientX, y: e.clientY, value, moved: false }; };
+      if (kind === 'pan') {
+        begin();
+        isMousePanning = true;
+        mousePanStart = { x: e.clientX, y: e.clientY };
+      } else if (kind === 'zoom') {
+        begin(e.clientX);
+      } else if (kind === 'pick-color') {
+        begin(e.button);
+        if (pixel) pickAt(pixel, e.button === 2);
+      } else if (e.button !== 0) {
+        return false;
+      } else if (kind === 'brush-size') {
+        begin(canvasService.getBrush().size);
+      } else if (isAllLayersSelected?.()) {
+        return true;
+      } else if (kind === 'move-layer') {
+        if (activeTool === 'selection' && pixel && withinSelection(pixel)) return false;
+        if (pixel) {
+          const grabbed = onGrabLayer?.(pixel, canvasService.getSpritePointAtPointer(e.clientX, e.clientY, viewRect));
+          begin();
+          if (grabbed === 'pose') isPosing = true;
+          else if (grabbed) {
+            isMovingLayer = true;
+            layerMoved = false;
+            layerDragStartClient = { x: e.clientX, y: e.clientY };
+            layerDragTotalDisplacement = { x: 0, y: 0 };
+          }
+        }
+      } else if (kind === 'line') {
+        const point = canvasService.getSpritePointAtPointer(e.clientX, e.clientY, viewRect);
+        currentPaintColor = canvasService.getColors().primary;
+        isPainting = true;
+        strokeOriginals.clear();
+        lineStart = lastPoint ?? point;
+        stretchLine(point);
+      } else {
+        return false;
       }
-      lastPaintedPixel = pixel;
+      updateCursor();
+      return true;
+    };
+
+    /** Follows a gesture that only the keys can start. */
+    const moveGesture = (e: PointerEvent): boolean => {
+      if (!dragging) return false;
+      const { kind, x, y, value } = dragging;
+      if (kind === 'zoom') {
+        if (!dragging.moved && Math.hypot(e.clientX - x, e.clientY - y) < 4) return true;
+        dragging.moved = true;
+        canvasService.zoomAtPoint(Math.exp((e.clientX - dragging.value) * 0.01), x, y, viewRect);
+        dragging.value = e.clientX;
+        return true;
+      }
+      if (kind === 'brush-size') {
+        onBrushSize?.(Math.round(value + (e.clientX - x) / 12));
+        requestPaint();
+        return true;
+      }
+      if (kind === 'pick-color') {
+        const pixel = canvasService.getSpritePixelAtPointer(e.clientX, e.clientY, viewRect);
+        if (pixel) pickAt(pixel, value === 2);
+        return true;
+      }
+      return false;
+    };
+
+    const endGesture = () => {
+      if (!dragging) return;
+      const { kind, x, y, moved } = dragging;
+      dragging = null;
+      // Without dragging it is a click: one step in, or out with Alt.
+      if (kind === 'zoom' && !moved) canvasService.zoomAtPoint(isAltHeld ? 1 / 1.5 : 1.5, x, y, viewRect);
     };
 
     const commitStroke = () => {
+      if (!isPainting || !stroke) return;
+      isPainting = false;
+      lineStart = null;
+      previewStroke(stroke.finish());
+      const pixels = stroke.pixels().filter(isOnCanvas);
+      stroke = null;
+      if (pixels.length > 0) onPaintStroke?.(pixels, currentPaintColor);
+    };
+
+    const restoreCanvas = () => {
+      for (const [key, color] of strokeOriginals) {
+        const point = parsePixelKey(key);
+        if (point) canvasService.paintPixel(point.x, point.y, color);
+      }
+    };
+
+    /** Drops a stroke that turned out to be a gesture or a resting hand. */
+    const cancelStroke = () => {
       if (!isPainting) return;
       isPainting = false;
-      if (currentStrokePixels.length > 0) {
-        onPaintStroke?.(currentStrokePixels, currentPaintColor);
-        currentStrokePixels = [];
-      }
-      lastPaintedPixel = null;
+      lineStart = null;
+      stroke = null;
+      restoreCanvas();
     };
+
+    /** The brush footprint follows the pointer while hovering with the pencil. */
+    const updateBrushCursor = () => {
+      const { kind, size } = canvasService.getBrush();
+      canvasService.setCursorShape(activeTool === 'pencil' && kind !== 'clean' && size > 1
+        ? stampPixels({ x: 0, y: 0 }, size, kind === 'square') : null);
+    };
+    updateBrushCursor();
 
     // Match the backing store to the element size, at device resolution.
     const resizeObserver = new ResizeObserver((entries) => {
@@ -365,6 +673,12 @@
 
     window.addEventListener('resize', refreshViewRect, listen);
     window.addEventListener('scroll', refreshViewRect, { passive: true, capture: true, signal: teardown.signal });
+
+    /** The canvas keeps the browser from moving the focus, so a typed value is confirmed here. */
+    const leaveField = () => {
+      const field = document.activeElement;
+      if (field instanceof HTMLElement && field.matches('input, select, textarea')) field.blur();
+    };
 
     // Keyboard modifiers
     window.addEventListener('keydown', (e: KeyboardEvent) => {
@@ -386,10 +700,14 @@
         changed = true;
       }
       if (e.code === 'Space' && !isSpaceHeld) {
-        if (!(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement)) {
+        if (!isTyping(e.target as any, e.key)) {
           isSpaceHeld = true;
           changed = true;
         }
+      }
+      // Over the canvas Space is a hand, not a press of the last button used.
+      if (e.code === 'Space' && root.matches(':hover') && !isTyping(e.target as any, e.key)) {
+        e.preventDefault();
       }
       if (changed) {
         updateModeButtons();
@@ -417,6 +735,7 @@
         changed = true;
       }
       if (e.code === 'Space') {
+        if (root.matches(':hover') && !isTyping(e.target as any, e.key)) e.preventDefault();
         isSpaceHeld = false;
         changed = true;
       }
@@ -435,7 +754,10 @@
       isMouseDown = false;
       isMousePanning = false;
       isSpaceHeld = false;
+      dragging = null;
       isDraggingLoosePixel = false;
+      cancelLasso();
+      endPose();
       updateModeButtons();
       updateCursor();
       requestPaint();
@@ -445,17 +767,36 @@
     root.addEventListener(
       'touchstart',
       (e: TouchEvent) => {
+        if (isOnButton(e)) return;
         refreshViewRect();
+        if (isPalm() || (e.changedTouches[0] as any)?.touchType === 'stylus') {
+          e.preventDefault();
+          return;
+        }
+        isTouchActive = true;
         if (e.touches.length === 2) {
           e.preventDefault();
           isTwoFingerGesture = true;
-          isPainting = false;
+          pendingTap = null;
+          cancelLasso();
+          endPose();
+          cancelStroke();
           dragStart = null;
           dragEnd = null;
           initialTouchDistance = getTouchDistance(e.touches[0], e.touches[1]);
           initialTouchZoom = canvasService.getZoom();
           lastTouchMidpoint = getTouchMidpoint(e.touches[0], e.touches[1]);
         } else if (e.touches.length === 1 && !isTwoFingerGesture) {
+          leaveField();
+          if (activeTool === 'joint' || (TAP_TOOLS.includes(activeTool) && !movesArtwork())) {
+            e.preventDefault();
+            pendingTap = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+            return;
+          }
+          if (startPose(e.touches[0].clientX, e.touches[0].clientY)) {
+            e.preventDefault();
+            return;
+          }
           const pixel = canvasService.getSpritePixelAtPointer(e.touches[0].clientX, e.touches[0].clientY, viewRect);
           if (pixel) {
             if (!startMove(pixel, e.touches[0].clientX, e.touches[0].clientY)) {
@@ -470,6 +811,10 @@
     root.addEventListener(
       'touchmove',
       (e: TouchEvent) => {
+        if (!isTouchActive) {
+          e.preventDefault();
+          return;
+        }
         if (isTwoFingerGesture && e.touches.length === 2) {
           e.preventDefault();
           const currentDist = getTouchDistance(e.touches[0], e.touches[1]);
@@ -482,15 +827,18 @@
             canvasService.pan(currentMid.x - lastTouchMidpoint.x, currentMid.y - lastTouchMidpoint.y);
           }
           lastTouchMidpoint = currentMid;
+        } else if (pendingTap && e.touches.length === 1) {
+          e.preventDefault();
+          pendingTap = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        } else if (isPosing && e.touches.length === 1) {
+          e.preventDefault();
+          movePose(canvasService.getSpritePointAtPointer(e.touches[0].clientX, e.touches[0].clientY, viewRect));
         } else if ((isMovingLayer || isDraggingLoosePixel) && e.touches.length === 1) {
           e.preventDefault();
           moveArtworkTo(e.touches[0].clientX, e.touches[0].clientY);
         } else if (isPainting && e.touches.length === 1) {
           e.preventDefault();
-          const pixel = canvasService.getSpritePixelAtPointer(e.touches[0].clientX, e.touches[0].clientY, viewRect);
-          if (pixel) {
-            paintLineTo(pixel);
-          }
+          previewStroke(stroke!.moveTo(canvasService.getSpritePointAtPointer(e.touches[0].clientX, e.touches[0].clientY, viewRect)));
         } else if (dragStart && e.touches.length === 1) {
           e.preventDefault();
           const pixel = canvasService.getSpritePixelAtPointer(e.touches[0].clientX, e.touches[0].clientY, viewRect);
@@ -501,7 +849,18 @@
     );
 
     const endTouch = () => {
-      if (isMovingLayer) { isMovingLayer = false; onTranslateLayer?.(0, 0, true); }
+      if (!isTouchActive) return;
+      isTouchActive = false;
+      if (pendingTap) {
+        const { x, y } = pendingTap;
+        pendingTap = null;
+        if (!startPose(x, y)) {
+          const pixel = canvasService.getSpritePixelAtPointer(x, y, viewRect);
+          if (pixel) startTool(pixel, canvasService.getColors().primary, canvasService.getSpritePointAtPointer(x, y, viewRect));
+        }
+      }
+      endPose();
+      endLayerMove();
       if (isDraggingLoosePixel) {
         isDraggingLoosePixel = false;
         onMovePixel?.(draggedPixelStart.x, draggedPixelStart.y, draggedPixelCurrent.x, draggedPixelCurrent.y, true);
@@ -512,7 +871,11 @@
       lastTouchMidpoint = null;
     };
     root.addEventListener('touchend', endTouch, listen);
-    root.addEventListener('touchcancel', endTouch, listen);
+    root.addEventListener('touchcancel', () => {
+      pendingTap = null;
+      cancelLasso();
+      endTouch();
+    }, listen);
 
     // Wheel: scroll pans, Ctrl/Cmd + scroll zooms around the pointer.
     root.addEventListener(
@@ -529,15 +892,44 @@
       { passive: false, signal: teardown.signal }
     );
 
-    // Mouse interactions
-    root.addEventListener('mousedown', (e: MouseEvent) => {
+    // Mouse and pen interactions. Fingers have their own gestures above.
+    const PEN_ERASER = 5;
+    const pressureOf = (e: PointerEvent) => (e.pointerType === 'pen' ? e.pressure : null);
+    root.addEventListener('mousedown', (e: MouseEvent) => e.preventDefault(), listen);
+    // Buttons float over the canvas; pressing one must not draw underneath.
+    const isOnButton = (e: Event) => !!(e.target as Element | null)?.closest?.('button');
+    root.addEventListener('pointerdown', (e: PointerEvent) => {
+      if (e.pointerType === 'touch' || isOnButton(e)) return;
+      leaveField();
       refreshViewRect();
+      if (e.pointerType === 'pen') {
+        isPenDown = true;
+        // The hand often lands before the pen: undo what it had started.
+        if (isTouchActive) {
+          cancelStroke();
+          pendingTap = null;
+          cancelLasso();
+          dragStart = null;
+          dragEnd = null;
+          endTouch();
+        }
+      }
       isMouseDown = true;
       isShiftHeld = e.shiftKey;
       isCtrlHeld = e.ctrlKey;
       isCmdHeld = e.metaKey;
       isAltHeld = e.altKey;
       updateModeButtons();
+
+      // The other end of the pen erases whatever tool is selected.
+      if (e.button === PEN_ERASER) {
+        const point = canvasService.getSpritePointAtPointer(e.clientX, e.clientY, viewRect);
+        const brush = canvasService.getBrush();
+        if (!isAllLayersSelected?.()) {
+          startStroke(point, '__eraser__', pressureOf(e), brush.kind === 'dither' ? { ...brush, kind: 'round' } : brush);
+        }
+        return;
+      }
 
       // Reference editing owns the primary pointer gesture while active.
       if (!isAllLayersSelected?.() && canvasService.isPivotMode() && e.button === 0) {
@@ -554,8 +946,8 @@
         return;
       }
 
-      // Space or middle click: pan the canvas.
-      if (isSpaceHeld || e.button === 1) {
+      // Middle click: pan the canvas.
+      if (e.button === 1) {
         e.preventDefault();
         isMousePanning = true;
         mousePanStart = { x: e.clientX, y: e.clientY };
@@ -565,21 +957,32 @@
 
       if (e.button === 0 || e.button === 2) {
         e.preventDefault();
+        if (startGesture(e, canvasService.getSpritePixelAtPointer(e.clientX, e.clientY, viewRect))) return;
+        if (startPose(e.clientX, e.clientY)) return;
         const pixel = canvasService.getSpritePixelAtPointer(e.clientX, e.clientY, viewRect);
         if (pixel) {
           if (e.button === 0 && startMove(pixel, e.clientX, e.clientY)) return;
           const colors = canvasService.getColors();
-          startTool(pixel, e.button === 2 ? colors.secondary : colors.primary);
+          startTool(pixel, e.button === 2 ? colors.secondary : colors.primary,
+            canvasService.getSpritePointAtPointer(e.clientX, e.clientY, viewRect), pressureOf(e));
         }
       }
     }, listen);
 
-    window.addEventListener('mousemove', (e: MouseEvent) => {
+    window.addEventListener('pointermove', (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      if (e.pointerType === 'pen') lastPenTime = performance.now();
       isShiftHeld = e.shiftKey;
       isCtrlHeld = e.ctrlKey;
       isCmdHeld = e.metaKey;
       isAltHeld = e.altKey;
       updateModeButtons();
+      if (moveGesture(e)) return;
+
+      if (isPosing) {
+        movePose(canvasService.getSpritePointAtPointer(e.clientX, e.clientY, viewRect));
+        return;
+      }
 
       if (isDraggingReference) {
         const pixel = canvasService.getSpritePixelAtPointer(e.clientX, e.clientY, viewRect);
@@ -607,18 +1010,27 @@
         return;
       }
 
+      if (isPainting && lineStart) {
+        stretchLine(canvasService.getSpritePointAtPointer(e.clientX, e.clientY, viewRect));
+        return;
+      }
+
       if (isPainting) {
-        const pixel = canvasService.getSpritePixelAtPointer(e.clientX, e.clientY, viewRect);
-        if (pixel && (!lastPaintedPixel || lastPaintedPixel.x !== pixel.x || lastPaintedPixel.y !== pixel.y)) {
-          paintLineTo(pixel);
-          canvasService.setHoverPixel(pixel);
+        lastPoint = canvasService.getSpritePointAtPointer(e.clientX, e.clientY, viewRect);
+        // The browser groups fast movements in one event; all their points shape the curve.
+        const points = e.getCoalescedEvents?.() ?? [];
+        for (const at of points.length ? points : [e]) {
+          previewStroke(stroke!.moveTo(canvasService.getSpritePointAtPointer(at.clientX, at.clientY, viewRect), pressureOf(at)));
         }
+        canvasService.setHoverPixel(canvasService.getSpritePixelAtPointer(e.clientX, e.clientY, viewRect));
         return;
       }
 
       if (dragStart) {
         const pixel = canvasService.getSpritePixelAtPointer(e.clientX, e.clientY, viewRect);
-        if (pixel && (pixel.x !== dragEnd?.x || pixel.y !== dragEnd?.y)) {
+        if (pixel && dragEnd && (pixel.x !== dragEnd.x || pixel.y !== dragEnd.y)) {
+          // Space moves the whole shape before it is finished.
+          if (isSpaceHeld) dragStart = { x: dragStart.x + pixel.x - dragEnd.x, y: dragStart.y + pixel.y - dragEnd.y };
           dragEnd = pixel;
           requestPaint();
         }
@@ -631,15 +1043,15 @@
       updateCursor();
     }, listen);
 
-    root.addEventListener('mouseleave', () => {
+    root.addEventListener('pointerleave', (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
       if (isDraggingReference) {
         isDraggingReference = false;
         onMoveReference?.(draggedReferenceCurrent.x, draggedReferenceCurrent.y, true, true, referenceDragStartedExisting);
         updateCursor();
       }
       if (isMovingLayer) {
-        isMovingLayer = false;
-        onTranslateLayer?.(0, 0, true);
+        endLayerMove();
         updateCursor();
         requestPaint();
       }
@@ -652,8 +1064,15 @@
       canvasService.setHoveredReference(null);
     }, listen);
 
-    window.addEventListener('mouseup', () => {
+    const endPointer = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      if (e.pointerType === 'pen') {
+        isPenDown = false;
+        lastPenTime = performance.now();
+      }
       isMouseDown = false;
+      endGesture();
+      endPose();
       if (isDraggingReference) {
         isDraggingReference = false;
         onMoveReference?.(
@@ -665,8 +1084,7 @@
         );
       }
       if (isMovingLayer) {
-        isMovingLayer = false;
-        onTranslateLayer?.(0, 0, true);
+        endLayerMove();
         updateCursor();
         requestPaint();
       }
@@ -683,16 +1101,24 @@
       commitStroke();
       finishTool();
       updateCursor();
-    }, listen);
+    };
+    window.addEventListener('pointerup', endPointer, listen);
+    window.addEventListener('pointercancel', endPointer, listen);
 
     root.addEventListener('contextmenu', (e: MouseEvent) => {
       e.preventDefault();
     }, listen);
 
     root.addEventListener('dblclick', () => {
+      // Two quick dabs of the pen are drawing, not a request to move the view.
+      if (performance.now() - lastPenTime < PALM_DELAY) return;
       handleResetView();
     }, listen);
 
+    root.querySelector('.btn-fit-view')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      handleFit();
+    }, listen);
     const resetBtn = root.querySelector('.btn-reset-view');
     if (resetBtn) {
       resetBtn.addEventListener('click', (e) => {
@@ -713,7 +1139,9 @@
       }, listen);
     });
 
-    const toolButtons = root.closest('.app-container')?.querySelectorAll<HTMLButtonElement>('[data-paint-tool]');
+    // Tool buttons live in panels that may mount after the stage, so they are looked up
+    // when needed and their clicks are caught on the shared container.
+    const toolHost = root.closest<HTMLElement>('.app-container');
     const shapePicker = root.closest('.app-container')?.querySelector<HTMLElement>('.shape-picker');
     const shapeTrigger = shapePicker?.querySelector<HTMLButtonElement>('.shape-trigger');
     const shapeToggle = shapePicker?.querySelector<HTMLButtonElement>('.shape-menu-toggle');
@@ -728,8 +1156,10 @@
       dragStart = null;
       dragEnd = null;
       selection = null;
+      lasso = null;
       activeTool = tool;
-      toolButtons?.forEach((toolButton) => {
+      hintTool = HINTS[tool] || 'other';
+      toolHost?.querySelectorAll<HTMLButtonElement>('[data-paint-tool]').forEach((toolButton) => {
         const selected = toolButton.dataset.paintTool === tool;
         toolButton.classList.toggle('is-active', selected);
         toolButton.setAttribute('aria-pressed', String(selected));
@@ -750,15 +1180,16 @@
         shapeTrigger.setAttribute('aria-pressed', String(isShape));
       }
       closeShapeMenu();
+      onToolChange?.(tool, POSE_TOOLS.includes(tool));
+      updateBrushCursor();
       updateCursor();
       requestPaint();
     };
-    toolButtons?.forEach((button) => {
-      button.addEventListener('click', (e) => {
-        e.stopPropagation();
-        selectTool(button.dataset.paintTool as PaintTool);
-      }, listen);
-    });
+    toolHost?.addEventListener('click', (e) => {
+      const button = (e.target as Element).closest<HTMLButtonElement>('[data-paint-tool]');
+      if (button) selectTool(button.dataset.paintTool as PaintTool);
+    }, listen);
+    toolHost?.addEventListener('brushchange', updateBrushCursor, listen);
     shapeTrigger?.addEventListener('click', () => selectTool(lastShape), listen);
     shapeToggle?.addEventListener('click', () => {
       if (!shapeMenu) return;
@@ -776,6 +1207,28 @@
     }, listen);
 
     const editorRoot = root.closest('.app-container');
+    // Shortcuts that depend on the pointer or on the canvas.
+    editorRoot?.addEventListener('stagecommand', (event) => {
+      const command = (event as CustomEvent).detail;
+      const pixel = canvasService.getHoverPixel();
+      if (command === 'select-all') {
+        if (isAllLayersSelected?.()) return;
+        if (activeTool !== 'selection') selectTool('selection');
+        const { width, height } = canvasService.getCanvasSize();
+        selection = { left: 0, top: 0, right: width - 1, bottom: height - 1, cells: null };
+        requestPaint();
+      } else if (command === 'deselect') {
+        selection = null;
+        requestPaint();
+      } else if (command === 'fit') {
+        handleFit();
+      } else if (pixel && command === 'pick-color') {
+        const picked = canvasService.getFramePixels()[`${pixel.x},${pixel.y}`];
+        if (picked) onPickColor?.(picked);
+      } else if (pixel && command === 'pick-layer') {
+        onPickLayer?.(pixel);
+      }
+    }, listen);
     editorRoot?.querySelectorAll<HTMLButtonElement>('[data-selection-action]').forEach((button) => {
       button.addEventListener('click', () => {
         if (activeTool !== 'selection' || !selection) return;
@@ -827,11 +1280,15 @@
   <div class="canvas-hud-overlay">
     <div class="hud-left">
       <span class="hud-zoom-badge">{{ Math.round(curZoom) }}x</span>
+      <span :if="activeLayerName" class="hud-zoom-badge hud-layer" :title="t('canvas.active_layer')">{{ activeLayerName }}</span>
       <button class="btn-hud-tool btn-reset-view" :title="t('canvas.reset_title')">{{ t('canvas.reset') }}</button>
+      <button class="btn-hud-tool btn-fit-view" :title="t('canvas.fit_title')">{{ t('canvas.fit') }}</button>
     </div>
-    <div class="hud-hint">{{ t('canvas.hint') }}</div>
   </div>
+  <div :if="!!hintGesture" class="hud-hint is-held">{{ t(`hints.now_${hintGesture}`) + (hintLayer ? ` · ${hintLayer}` : '') }}</div>
+  <div :elseif="hintFits" class="hud-hint"><span :each="line in hintLines" :key="line">{{ line }}</span></div>
   <div class="canvas-mode-controls" role="group" :aria-label="t('canvas.mode_controls')">
+    <button type="button" class="btn-canvas-mode" data-quick-open :title="t('quick.title') + ' [W]'" :aria-label="t('quick.title')" @click="onOpenQuickMenu?.()"><Icon name="palette" :size="18" /></button>
     <button type="button" class="btn-canvas-mode" data-canvas-mode="layer" aria-pressed="false" :title="t('canvas.layer_mode_title')" :aria-label="t('canvas.layer_mode_title')"><Icon name="layers" :size="18" /></button>
     <button type="button" class="btn-canvas-mode" data-canvas-mode="move" aria-pressed="false" :title="t('canvas.move_mode_title')" :aria-label="t('canvas.move_mode_title')"><Icon name="move" :size="18" /></button>
   </div>

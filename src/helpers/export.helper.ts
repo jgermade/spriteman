@@ -1,8 +1,9 @@
 import { decodeCel, EncodedCel, PixelMap } from './cel.helper';
 import { parseHexColor } from './canvas.helper';
+import { pixelBounds } from './bounds.helper';
 
 export type ExportScope = 'frame' | 'animation' | 'project';
-export type ExportFormat = 'svg' | 'spritemotion' | 'lottie' | 'ico' | 'ani';
+export type ExportFormat = 'svg' | 'gif' | 'png' | 'spritemotion' | 'lottie' | 'ico' | 'ani';
 
 interface ExportLayer {
   id: string;
@@ -17,11 +18,12 @@ interface ExportClip {
   fps: number;
   total_frames: number;
   cels?: Record<string, Record<string, EncodedCel>>;
+  loop?: boolean;
 }
 
 interface ExportDocument {
   version: string;
-  meta: { name: string; canvas_width: number; canvas_height: number };
+  meta: { name: string; canvas_width: number; canvas_height: number; anchor?: { x: number; y: number } };
   layers: ExportLayer[];
   animations: ExportClip[];
   activeAnimationId: string;
@@ -52,9 +54,13 @@ const blendColor = (background: string | undefined, foreground: string, opacity:
 
 export function readActiveAnimation(projectJson: string): ExportAnimation {
   const project = JSON.parse(projectJson) as ExportDocument;
+  return readAnimation(project, project.activeAnimationId);
+}
+
+function readAnimation(project: ExportDocument, clipId: string): ExportAnimation {
   const width = Math.max(1, project.meta.canvas_width);
   const height = Math.max(1, project.meta.canvas_height);
-  const clip = project.animations.find((candidate) => candidate.id === project.activeAnimationId) ?? project.animations[0];
+  const clip = project.animations.find((candidate) => candidate.id === clipId) ?? project.animations[0];
   if (!clip) throw new Error('Project has no animation clips');
 
   const layers = [...(project.layers || [])].sort((a, b) => (a.z_index ?? 0) - (b.z_index ?? 0));
@@ -235,6 +241,98 @@ export async function renderFramePng(pixels: PixelMap, width: number, height: nu
     const [x, y] = coordinate.split(',').map(Number);
     context.fillStyle = color;
     context.fillRect(Math.floor(x * scaleX), Math.floor(y * scaleY), Math.ceil(scaleX), Math.ceil(scaleY));
+  }
+  const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error('PNG encoding failed')), 'image/png'));
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+export interface SheetImage {
+  name: string;
+  width: number;
+  height: number;
+  /** Where each frame's canvas origin lands on the sheet, and its pixels. */
+  frames: Array<{ x: number; y: number; pixels: PixelMap }>;
+}
+
+export interface SheetData {
+  name: string;
+  animations: Record<string, {
+    image: string;
+    fps: number;
+    loop: boolean;
+    frames: number;
+    columns: number;
+    frame_width: number;
+    frame_height: number;
+    /** From the top left corner of a frame. It may fall outside of it. */
+    anchor: { x: number; y: number };
+  }>;
+}
+
+const MAX_SHEET_WIDTH = 2048;
+
+/**
+ * One sheet per clip, each trimmed to the box that clip needs, plus what a game needs to
+ * place them: drawing every frame by its anchor keeps the character still between clips.
+ */
+export function buildSpriteSheets(projectJson: string, activeOnly = false): { images: SheetImage[]; data: SheetData } {
+  const project = JSON.parse(projectJson) as ExportDocument;
+  const { canvas_width: width, canvas_height: height } = project.meta;
+  const anchor = project.meta.anchor ?? { x: Math.round(width / 2), y: height };
+  const images: SheetImage[] = [];
+  const animations: Array<[string, SheetData['animations'][string]]> = [];
+  const used = new Set<string>();
+
+  for (const clip of project.animations) {
+    if (activeOnly && clip.id !== project.activeAnimationId) continue;
+    const { frames, fps, name: title } = readAnimation(project, clip.id);
+    // An empty clip still gets one transparent pixel, so the data stays valid.
+    const box = pixelBounds(frames) ?? { left: anchor.x, top: anchor.y, right: anchor.x + 1, bottom: anchor.y + 1 };
+    const frameWidth = box.right - box.left;
+    const frameHeight = box.bottom - box.top;
+    const columns = Math.max(1, Math.min(frames.length, Math.floor(MAX_SHEET_WIDTH / frameWidth)));
+
+    const base = safeExportName(title);
+    let name = base;
+    for (let n = 2; used.has(name.toLowerCase()); n++) name = `${base}_${n}`;
+    used.add(name.toLowerCase());
+
+    images.push({
+      name: `${name}.png`,
+      width: columns * frameWidth,
+      height: Math.ceil(frames.length / columns) * frameHeight,
+      frames: frames.map((pixels, i) => ({
+        x: (i % columns) * frameWidth - box.left,
+        y: Math.floor(i / columns) * frameHeight - box.top,
+        pixels,
+      })),
+    });
+    animations.push([name, {
+      image: `${name}.png`,
+      fps,
+      loop: clip.loop === true,
+      frames: frames.length,
+      columns,
+      frame_width: frameWidth,
+      frame_height: frameHeight,
+      anchor: { x: anchor.x - box.left, y: anchor.y - box.top },
+    }]);
+  }
+  return { images, data: { name: project.meta.name, animations: Object.fromEntries(animations) } };
+}
+
+export async function renderSheetPng(sheet: SheetImage): Promise<Uint8Array> {
+  const canvas = document.createElement('canvas');
+  canvas.width = sheet.width;
+  canvas.height = sheet.height;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Canvas 2D is unavailable');
+  for (const frame of sheet.frames) {
+    for (const [coordinate, color] of Object.entries(frame.pixels)) {
+      const [x, y] = coordinate.split(',').map(Number);
+      context.fillStyle = color;
+      context.fillRect(frame.x + x, frame.y + y, 1, 1);
+    }
   }
   const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error('PNG encoding failed')), 'image/png'));
   return new Uint8Array(await blob.arrayBuffer());

@@ -60,6 +60,13 @@
       box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
     }
 
+    .hud-layer {
+      max-width: 12rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
     .btn-hud-tool {
       background: #ffffff;
       color: #1e293b;
@@ -81,6 +88,13 @@
     }
 
     .hud-hint {
+      position: absolute;
+      right: 12px;
+      bottom: 12px;
+      display: grid;
+      gap: 0.2rem;
+      max-width: 215px;
+      pointer-events: none;
       font-size: 0.72rem;
       color: #334155;
       background: #ffffff;
@@ -90,6 +104,8 @@
       box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
       font-weight: 500;
     }
+
+    .hud-hint.is-held { max-width: calc(100% - 90px); color: #0369a1; border-color: #0284c7; background: #e0f2fe; }
 
     .canvas-mode-controls {
       position: absolute;

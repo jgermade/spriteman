@@ -1,0 +1,15 @@
+<script :setup="{ t, open, onClose }" type="text/typescript">
+  const _d = (module: any) => module?.default ?? module;
+  const Modal = _d(await import('./Modal.html'));
+  const { SHORTCUT_HELP } = await import('../helpers/shortcut.helper');
+</script>
+
+<Modal :open="open" :ariaLabel="t('shortcuts.title')" :closeLabel="t('modal.close_title')" :onClose="onClose">
+  <template :slot.header><h2 class="app-dialog-title">{{ t('shortcuts.title') }}</h2></template>
+  <div class="shortcut-groups">
+    <section :each="group in SHORTCUT_HELP" :key="group.title">
+      <h3>{{ t(`shortcuts.${group.title}`) }}</h3>
+      <p :each="item in group.items" :key="item[1]"><kbd>{{ item[0] }}</kbd><span>{{ t(`shortcuts.${item[1]}`) }}</span></p>
+    </section>
+  </div>
+</Modal>

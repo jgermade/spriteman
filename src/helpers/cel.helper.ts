@@ -15,6 +15,8 @@
  * but the canvas size from the document metadata.
  */
 
+import { movePixels, pixelBounds } from './bounds.helper';
+
 export type PixelMap = Record<string, string>;
 
 export interface EncodedCel {
@@ -22,6 +24,31 @@ export interface EncodedCel {
   p: string[];
   /** Flat `[runLength, paletteIndex, …]` pairs; index 0 is transparent. */
   r: number[];
+  /** `[left, top, width, height]` described by the runs, when it is not the canvas. */
+  b?: [number, number, number, number];
+}
+
+/** A damaged or hostile file must not ask for more than this. */
+const MAX_BOX_AREA = 1024 * 1024;
+
+/**
+ * Packs the drawing of a rigged part, which may go past the canvas: what is outside while
+ * unposed can be in sight once the part moves.
+ */
+export function encodeDrawing(pixels: PixelMap, width: number, height: number): EncodedCel | null {
+  const box = pixelBounds([pixels]);
+  if (!box || (box.left >= 0 && box.top >= 0 && box.right <= width && box.bottom <= height)) return encodeCel(pixels, width, height);
+  const [boxWidth, boxHeight] = [box.right - box.left, box.bottom - box.top];
+  const cel = encodeCel(movePixels(pixels, -box.left, -box.top), boxWidth, boxHeight);
+  return cel && { ...cel, b: [box.left, box.top, boxWidth, boxHeight] };
+}
+
+export function decodeDrawing(cel: EncodedCel | null | undefined, width: number, height: number): PixelMap {
+  if (!cel?.b) return decodeCel(cel, width, height);
+  if (!Array.isArray(cel.b) || cel.b.length !== 4 || !cel.b.every(Number.isInteger)) return {};
+  const [left, top, boxWidth, boxHeight] = cel.b;
+  if (boxWidth < 1 || boxHeight < 1 || boxWidth * boxHeight > MAX_BOX_AREA) return {};
+  return movePixels(decodeCel(cel, boxWidth, boxHeight), left, top);
 }
 
 /**
@@ -48,25 +75,39 @@ export function encodeCel(pixels: PixelMap | undefined | null, width: number, he
     return index + 1; // 0 is reserved for transparent
   };
 
+  // Visit painted pixels only: a limb covers a sliver of the canvas, and probing every
+  // cell with a string key made each undo snapshot scale with canvas area.
+  const cells: Array<[number, string]> = [];
+  for (const key of keys) {
+    const comma = key.indexOf(',');
+    const x = Number(key.slice(0, comma));
+    const y = Number(key.slice(comma + 1));
+    if (x >= 0 && y >= 0 && x < width && y < height) cells.push([y * width + x, pixels[key]]);
+  }
+  cells.sort((a, b) => a[0] - b[0]);
+
   const runs: number[] = [];
   let runLength = 0;
   let runValue = 0;
-  let painted = 0;
-
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const color = pixels[`${x},${y}`];
-      const value = color === undefined ? 0 : indexOf(color);
-      if (value !== 0) painted++;
-      if (value === runValue) {
-        runLength++;
-      } else {
-        if (runLength > 0) runs.push(runLength, runValue);
-        runValue = value;
-        runLength = 1;
-      }
+  let position = 0;
+  const painted = cells.length;
+  const extend = (length: number, value: number): void => {
+    if (length === 0) return;
+    if (value === runValue) {
+      runLength += length;
+      return;
     }
+    if (runLength > 0) runs.push(runLength, runValue);
+    runValue = value;
+    runLength = length;
+  };
+
+  for (const [at, color] of cells) {
+    extend(at - position, 0);
+    extend(1, indexOf(color));
+    position = at + 1;
   }
+  extend(width * height - position, 0);
   if (runLength > 0) runs.push(runLength, runValue);
 
   // Everything the map held was out of bounds.

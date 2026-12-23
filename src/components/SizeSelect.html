@@ -1,0 +1,43 @@
+<script :setup="{
+  t,
+  id,
+  className,
+  sizes,
+  current,
+  onChange
+}" type="text/typescript">
+  const { formatSize, parseSize } = await import('../helpers/palette.helper');
+
+  let custom = false;
+  let text = '';
+  $: invalid = custom && !parseSize(text);
+
+  const handleSelect = (choice: string) => {
+    custom = choice === 'custom';
+    if (!custom) {
+      onChange?.(choice);
+      return;
+    }
+    // Starts from the size there was, selected, so that typing replaces it.
+    const [width, height] = String(current || '64x64').split('x').map(Number);
+    text = formatSize(width, height);
+    requestAnimationFrame(() => ($self('[data-size="custom"]') as HTMLInputElement | null)?.select());
+  };
+
+  /** Passes the size on as `WxH`, or nothing while it is not a valid one. */
+  const handleText = (next: string) => {
+    text = next;
+    const size = parseSize(next);
+    onChange?.(size ? `${size.width}x${size.height}` : '');
+  };
+</script>
+
+<div class="size-select">
+  <select :id="id" :class="className" :value="custom ? 'custom' : current" @change="handleSelect($event.target.value)">
+    <option :each="p in (sizes || [])" :key="p.labelKey" :value="`${p.width}x${p.height}`">{{ t(p.labelKey) }}</option>
+    <option value="custom">{{ t('sizes.custom') }}</option>
+  </select>
+  <input :if="custom" type="text" data-size="custom" :class="className" :value="text" :aria-label="t('sizes.custom_label')"
+    :title="t('sizes.custom_help')" :aria-invalid="String(invalid)" @input="handleText($event.target.value)" />
+  <span :if="custom" class="size-help">{{ t('sizes.custom_help') }}</span>
+</div>

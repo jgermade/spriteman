@@ -9,6 +9,7 @@
 }" type="text/typescript">
   const _d = (module: any) => module?.default ?? module;
   const Icon = _d(await import('./Icon.html'));
+  const SizeSelect = _d(await import('./SizeSelect.html'));
 
   let projectName = 'sprite_character_1';
   let canvasSize = '64x64';
@@ -17,6 +18,7 @@
   $: standardSizes = sizes || [];
 
   const handleCreate = () => {
+    if (!canvasSize) return;
     const name = projectName.trim() || 'pixel_sprite';
     const [w, h] = canvasSize.split('x').map(Number);
     const speed = parseInt(fps, 10) || 12;
@@ -45,6 +47,16 @@
   const formatDate = (timestamp: number) => {
     return new Date(timestamp).toLocaleDateString();
   };
+
+  let logo: any = null;
+  let logoFailed = false;
+  await $mounted();
+  const logoCanvas = $self('.welcome-logo canvas');
+  if (logoCanvas) {
+    const { playLogo } = await import('../helpers/logo.helper');
+    logo = await playLogo(logoCanvas).catch(() => null);
+    logoFailed = !logo;
+  }
 </script>
 
 <div class="welcome-screen-view">
@@ -52,7 +64,9 @@
     <!-- Hero Header -->
     <div class="welcome-hero">
       <div class="welcome-hero-avatar">
-        <img src="./icon-192.svg" class="welcome-hero-img" alt="SpriteMotion Icon" width="88" height="88" />
+        <button type="button" class="welcome-logo" :class="{ still: logoFailed }" :aria-label="t('welcome.logo')" :title="t('welcome.logo')" @click="logo?.trick()">
+          <canvas width="32" height="32"></canvas>
+        </button>
       </div>
       <h1 class="welcome-title">{{ t('app.name') }}</h1>
       <p class="welcome-subtitle">{{ t('welcome.tagline') }}</p>
@@ -82,18 +96,7 @@
 
           <div class="welcome-field">
             <label class="welcome-label">{{ t('welcome.canvas_size') }}</label>
-            <select
-              id="welcome-select-size"
-              class="welcome-select"
-              :value="canvasSize"
-              @change="canvasSize = $event.target.value"
-            >
-              <option
-                :each="p in standardSizes"
-                :key="p.labelKey"
-                :value="`${p.width}x${p.height}`"
-              >{{ t(p.labelKey) }}</option>
-            </select>
+            <SizeSelect id="welcome-select-size" :className="'welcome-select'" :t="t" :sizes="standardSizes" :current="canvasSize" :onChange="(size) => { canvasSize = size; }" />
           </div>
 
           <div class="welcome-field">
@@ -112,7 +115,7 @@
             </select>
           </div>
 
-          <button id="welcome-btn-create" class="welcome-btn-primary" @click="handleCreate">
+          <button id="welcome-btn-create" class="welcome-btn-primary" :disabled="!canvasSize" @click="handleCreate">
             <Icon name="sparkles" :size="15" />{{ t('welcome.create_button') }}
           </button>
         </div>

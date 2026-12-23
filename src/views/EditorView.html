@@ -16,20 +16,37 @@
   const CanvasStageComponent = _d(await import('../components/CanvasStage.html'));
   const FrameStripComponent = _d(await import('../components/FrameStrip.html'));
   const HierarchyTreeComponent = _d(await import('../components/HierarchyTree.html'));
+  const AnchorPanelComponent = _d(await import('../components/AnchorPanel.html'));
+  const BrushPanelComponent = _d(await import('../components/BrushPanel.html'));
+  const { MAX_BRUSH_SIZE } = await import('../helpers/brush.helper');
+  const SpriteBarComponent = _d(await import('../components/SpriteBar.html'));
+  const QuickMenuComponent = _d(await import('../components/QuickMenu.html'));
+  const { quickColors } = await import('../helpers/quick-menu.helper');
+  const RigPanelComponent = _d(await import('../components/RigPanel.html'));
+  const SplitPanelComponent = _d(await import('../components/SplitPanel.html'));
   const PixelPaletteComponent = _d(await import('../components/PixelPalette.html'));
   const ProjectModalComponent = _d(await import('../components/ProjectModal.html'));
+  const DuplicateModalComponent = _d(await import('../components/DuplicateModal.html'));
   const TextModalComponent = _d(await import('../components/TextModal.html'));
+  const ShortcutsModalComponent = _d(await import('../components/ShortcutsModal.html'));
+  const { isTyping, readShortcut } = await import('../helpers/shortcut.helper');
   const ExportModalComponent = _d(await import('../components/ExportModal.html'));
+  const ImportModalComponent = _d(await import('../components/ImportModal.html'));
   const Icon = _d(await import('../components/Icon.html'));
   const ProjectTabsComponent = _d(await import('../components/ProjectTabs.html'));
   const WelcomeScreenComponent = _d(await import('../components/WelcomeScreen.html'));
 
-  const { STANDARD_PIXEL_SIZES, PIXEL_ART_PALETTE } = await import('../helpers/palette.helper');
+  const { formatSize, parseSize, STANDARD_PIXEL_SIZES, PIXEL_ART_PALETTE } = await import('../helpers/palette.helper');
+  const { MAX_FRAMES, MAX_IMAGE_SIDE } = await import('../helpers/image.helper');
+  const { buildGif } = await import('../helpers/gif.helper');
+  const { buildZip } = await import('../helpers/zip.helper');
   const { getDiscreteFrameIndex, getOnionFrameIndex } = await import('../helpers/animation.helper');
   const { mirrorPixels, replacePixelColor } = await import('../helpers/canvas.helper');
   const {
     buildAni,
     buildIco,
+    buildSpriteSheets,
+    renderSheetPng,
     exportAnimationSvg,
     exportFrameSvg,
     exportLottie,
@@ -47,15 +64,31 @@
   let saveButtonText = t('app.save');
 
   $: currentSizeValue = `${canvasWidth || 64}x${canvasHeight || 64}`;
+  // A size of its own is listed too, or the field would look empty.
+  $: sizeOptions = STANDARD_PIXEL_SIZES.some((size: any) => size.width === canvasWidth && size.height === canvasHeight)
+    ? STANDARD_PIXEL_SIZES : [...STANDARD_PIXEL_SIZES, { labelKey: 'current', width: canvasWidth || 64, height: canvasHeight || 64 }];
   $: currentSaveText = saveButtonText || t('app.save');
 
   let canvasStage: any;
   let frameStrip: any;
   let hierarchyTree: any;
+  let rigPanel: any;
+  let spriteBar: any;
+  let quickMenu: any;
+  let isPoseTool = false;
+  let isAnchorTool = false;
+  let anchorPanel: any;
   let pixelPalette: any;
+  let brushPanel: any;
   let projectModal: any;
   let textModal: any;
   let exportModal: any;
+  let importModal: any;
+  let duplicateModal: any;
+  let shortcutsModal: any;
+  let colorBeforeEraser = '#000000';
+  let splitPanel: any;
+  let lastSplitStamp = '';
   let projectTabs: any;
   let welcomeScreen: any;
 
@@ -71,7 +104,6 @@
     startedExisting: boolean;
   } | null = null;
   let activeProjectName = '';
-  let isTempSwapped = false;
   let textModalAction: ((value: string) => void) | null = null;
   let opacityPreviewRequest: number | null = null;
   let pendingOpacityPreview: { layerId: string; opacity: number } | null = null;
@@ -109,6 +141,16 @@
     projectService.finishLayerOpacityEdit();
     animationService.reloadProject(projectService.getEngineJson());
     saveCurrentProject();
+  };
+
+  const askDuplicate = (layerId: string | null) => {
+    const plan = layerId && projectService.planDuplicate(layerId);
+    if (!plan || !duplicateModal?.data) return;
+    const { layers } = projectService.getState();
+    duplicateModal.data.source = {
+      ...plan, key: Date.now(), id: layerId, from: layers.find((l: any) => l.id === layerId)?.name, width: canvasWidth, height: canvasHeight,
+    };
+    duplicateModal.data.open = true;
   };
 
   const closeTextModal = () => {
@@ -197,6 +239,67 @@
     pixelPalette.data.primaryColor = pixelPalette.data.secondaryColor;
     pixelPalette.data.secondaryColor = temp;
     canvasService.setColors(pixelPalette.data.primaryColor, pixelPalette.data.secondaryColor);
+    syncSplit();
+  };
+
+  const changeBrush = (change: any): void => {
+    const brush = canvasService.setBrush(change);
+    if (brushPanel?.data) brushPanel.data.brush = { ...brush };
+    root.dispatchEvent(new CustomEvent('brushchange'));
+  };
+
+  const pressed = (selector: string) => !!root.querySelector(`${selector}[aria-pressed="true"]`);
+
+  const pointer = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+  /** The key of the menu while it is down: it then allows picking more than one thing. */
+  let menuKey: { key: string; at: number; picked: boolean } | null = null;
+
+  const closeQuickMenu = (): void => {
+    menuKey = null;
+    if (quickMenu?.data?.open) quickMenu.data.open = false;
+  };
+
+  const openQuickMenu = (): void => {
+    if (!quickMenu?.data) return;
+    const { layers, selectedLayerId, colors } = projectService.getState();
+    const used = Object.values(projectService.getFrameComposite(selectedFrameIndex)) as string[];
+    const { primary, secondary } = canvasService.getColors();
+    Object.assign(quickMenu.data, {
+      x: pointer.x, y: pointer.y, primary, secondary, activeId: selectedLayerId,
+      colors: quickColors(used, PIXEL_ART_PALETTE, [...colors]),
+      layers: layers.map((layer: any) => ({ id: layer.id, name: layer.name })),
+      open: true,
+    });
+    // In a long list the layer in use may start out of sight.
+    requestAnimationFrame(() => root.querySelector('.quick-layer.is-active')?.scrollIntoView({ block: 'nearest' }));
+  };
+
+  const afterQuickPick = (): void => {
+    if (menuKey) menuKey.picked = true;
+    else closeQuickMenu();
+  };
+
+  const runShortcut = (action: any): void => {
+    const press = (selector: string) => root.querySelector<HTMLButtonElement>(selector)?.click();
+    if (action.tool) press(action.tool === 'shape' ? '.shape-trigger' : `[data-paint-tool="${action.tool}"]`);
+    else if (action.selection) press(`[data-selection-action="${action.selection}"]`);
+    else if (action.stage) root.dispatchEvent(new CustomEvent('stagecommand', { detail: action.stage }));
+    else if (action.frame) frameStrip?.data?.onStep?.(action.frame);
+    else if (action.layer) {
+      const { layers, selectedLayerId } = projectService.getState();
+      const next = layers[layers.findIndex((layer: any) => layer.id === selectedLayerId) + action.layer];
+      if (next) hierarchyTree?.data?.onSelectLayer?.(next.id);
+    } else if (action.command === 'menu') openQuickMenu();
+    else if (action.command === 'duplicate') askDuplicate(projectService.getState().selectedLayerId);
+    else if (action.command === 'help') shortcutsModal.data.open = true;
+    else if (action.command === 'play') frameStrip?.data?.onTogglePlay?.();
+    else if (action.command === 'eraser' && pixelPalette?.data) {
+      // Pressing it again goes back to the colour in use.
+      const current = pixelPalette.data.primaryColor;
+      if (current !== '__eraser__') colorBeforeEraser = current;
+      pixelPalette.data.onSelectPrimary(current === '__eraser__' ? colorBeforeEraser : '__eraser__');
+      if (!['[data-paint-tool="pencil"]', '[data-paint-tool="fill"]', '.shape-trigger'].some(pressed)) press('[data-paint-tool="pencil"]');
+    }
   };
 
   const paintScope = (): 'active' | 'all' => allLayersSelected ? 'all' : 'active';
@@ -321,12 +424,68 @@
     const active = state.animations.find((animation: any) => animation.id === state.activeAnimationId);
     exportModal.data.frameNumber = selectedFrameIndex + 1;
     exportModal.data.animationName = active?.name || '';
+    exportModal.data.canvasWidth = canvasWidth;
+    exportModal.data.canvasHeight = canvasHeight;
     exportModal.data.open = true;
   };
 
-  const exportSelection = async (scope: string, format: string): Promise<void> => {
+  const readRaster = async (file: File) => {
+    const bitmap = await createImageBitmap(file, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    const { width, height } = bitmap;
+    if (Math.max(width, height) > MAX_IMAGE_SIDE) throw new Error(`${file.name}: ${width} x ${height}`);
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d', { willReadFrequently: true })!;
+    context.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    return { name: file.name.replace(/\.[^.]+$/, ''), raster: { width, height, data: context.getImageData(0, 0, width, height).data } };
+  };
+
+  /** Reads the pictures and asks how to turn them into layers. */
+  const openImport = async (files: File[]): Promise<void> => {
+    if (!files.length || !importModal?.data) return;
+    try {
+      const images = await Promise.all(files.map(readRaster));
+      importModal.data.canvas = { width: canvasWidth, height: canvasHeight };
+      importModal.data.room = MAX_FRAMES - selectedFrameIndex;
+      // Behind a function: reactive state would wrap every pixel buffer.
+      importModal.data.images = () => images;
+      importModal.data.open = true;
+    } catch (error) {
+      console.warn('[import] Unreadable picture', error);
+      openTextModal({ title: t('import.error_title'), message: t('import.error_message') });
+    }
+  };
+
+  const pickImages = (event: Event): void => {
+    const input = event.target as HTMLInputElement;
+    const files = [...(input.files || [])];
+    input.value = ''; // the same file can be picked again
+    openImport(files);
+  };
+
+  /** Shows the whole sprite, once the panels around the canvas have their final size. */
+  const fitView = (): void => {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const stage = root.querySelector('.stage-canvas-full')?.getBoundingClientRect();
+      if (stage?.width) canvasService.resetView(stage.width, stage.height);
+    }));
+  };
+
+  const confirmImport = (plan: any): void => {
+    importModal.data.open = false;
+    const grows = plan.width !== canvasWidth || plan.height !== canvasHeight;
+    projectService.importLayers(plan, selectedFrameIndex);
+    animationService.reloadProject(projectService.getEngineJson());
+    if (grows) fitView();
+    saveCurrentProject();
+  };
+
+  const exportSelection = async (scope: string, format: string, gif: any): Promise<void> => {
     if (!activeProjectName) return;
     try {
+      if (scope === 'project') projectService.refreshAllClips();
       const projectJson = projectService.getRawJson();
       const animation = readActiveAnimation(projectJson);
       const projectName = safeExportName(activeProjectName);
@@ -334,10 +493,18 @@
 
       if (scope === 'project' && format === 'spritemotion') {
         downloadBlob(new Blob([projectJson], { type: 'application/json' }), `${projectName}.spritemotion.json`);
+      } else if (format === 'png') {
+        const sheets = buildSpriteSheets(projectJson, scope === 'animation');
+        const files = [{ name: `${projectName}.json`, data: new TextEncoder().encode(JSON.stringify(sheets.data, null, 2)) }];
+        for (const sheet of sheets.images) files.push({ name: sheet.name, data: await renderSheetPng(sheet) });
+        const name = scope === 'animation' ? `${projectName}-${animationName}` : projectName;
+        downloadBlob(new Blob([buildZip(files) as BlobPart], { type: 'application/zip' }), `${name}.zip`);
       } else if (scope === 'frame' && format === 'svg') {
         downloadBlob(new Blob([exportFrameSvg(animation, selectedFrameIndex)], { type: 'image/svg+xml' }), `${animationName}-frame-${selectedFrameIndex + 1}.svg`);
       } else if (scope === 'animation' && format === 'svg') {
         downloadBlob(new Blob([exportAnimationSvg(animation)], { type: 'image/svg+xml' }), `${animationName}.animated.svg`);
+      } else if (scope === 'animation' && format === 'gif') {
+        downloadBlob(new Blob([buildGif(animation, gif) as BlobPart], { type: 'image/gif' }), `${projectName}-${animationName}.gif`);
       } else if (scope === 'animation' && format === 'lottie') {
         downloadBlob(new Blob([exportLottie(animation)], { type: 'application/json' }), `${animationName}.lottie.json`);
       } else if (scope === 'frame' && format === 'ico') {
@@ -362,6 +529,8 @@
   };
 
   const loadActiveProject = async (projectName: string): Promise<void> => {
+    // Undoing here must not bring back the project of another tab, nor pasting its poses.
+    if (projectName !== activeProjectName) projectService.clearHistory();
     activeProjectName = projectName;
     let json = await storageService.readFile(projectName);
 
@@ -382,6 +551,7 @@
     selectedFrameIndex = 0;
     animationService.seek(0);
     syncPivotState();
+    fitView();
   };
 
   const handleCreateProject = async (name: string, w: number, h: number, fpsVal: number): Promise<void> => {
@@ -462,11 +632,52 @@
   };
 
   const handleCanvasSizeChange = (e: Event) => {
-    const [width, height] = (e.target as HTMLSelectElement).value.split('x').map(Number);
-    projectService.setCanvasSize(width, height);
-    canvasService.setCanvasSize(width, height);
-    animationService.reloadProject(projectService.getEngineJson());
-    saveCurrentProject();
+    const select = e.target as HTMLSelectElement;
+    const { value } = select;
+    // The list shows the size there is until another one is applied.
+    select.value = `${canvasWidth}x${canvasHeight}`;
+    if (value === 'custom') askCanvasSize();
+    else changeCanvasSize(value.split('x').map(Number) as [number, number]);
+  };
+
+  const askCanvasSize = (typed = formatSize(canvasWidth, canvasHeight), wrong = false): void => {
+    openTextModal({
+      title: t('sizes.custom_title'),
+      message: wrong ? t('sizes.custom_wrong') : undefined,
+      inputLabel: t('sizes.custom_help'),
+      inputValue: typed,
+      showInput: true,
+      showCancel: true,
+      onConfirm: (text) => {
+        const size = parseSize(text);
+        if (size) changeCanvasSize([size.width, size.height]);
+        else askCanvasSize(text, true);
+      },
+    });
+    requestAnimationFrame(() => root.querySelector<HTMLInputElement>('.text-modal-wrapper input')?.select());
+  };
+
+  const changeCanvasSize = ([width, height]: [number, number]): void => {
+    if (width === canvasWidth && height === canvasHeight) return;
+    const resize = () => {
+      projectService.setCanvasSize(width, height);
+      canvasService.setCanvasSize(width, height);
+      fitView();
+      animationService.reloadProject(projectService.getEngineJson());
+      saveCurrentProject();
+    };
+    const { cropped } = projectService.planCanvasResize(width, height);
+    if (!cropped.length) {
+      resize();
+      return;
+    }
+    openTextModal({
+      title: t('settings.crop_title', { size: `${width} × ${height}` }),
+      message: t('settings.crop_message', { names: cropped.join(', ') }),
+      showCancel: true,
+      confirmLabel: t('settings.crop_confirm'),
+      onConfirm: resize,
+    });
   };
 
   const handleFpsChange = (e: Event) => {
@@ -479,6 +690,7 @@
 
   let lastFramesStamp = '';
   let lastLayersStamp = '';
+  let lastClipsStamp = '';
   let lastPlaybackFrame = -1;
   let playbackWasRunning = false;
   // Shared so "this layer has no groups" keeps a stable identity between updates;
@@ -503,9 +715,16 @@
 
   /** Pushes the shared editor state into the panels, skipping anything unchanged. */
   const syncPanels = (projState: any, animState: any): void => {
+    // Mid-gesture only the canvas moves; rebuilding the reel on every pointer step would
+    // make the drag stutter. The end of the gesture notifies again.
+    if (projectService.isPosing()) {
+      syncRig(projState, animState);
+      return;
+    }
+    syncSplit();
     const currentInt = getDiscreteFrameIndex(animState.currentFrame, animState.totalFrames);
     const activeLayer = (projState.layers || []).find((l: any) => l && l.id === projState.selectedLayerId);
-    const layerGroups = activeLayer?.groups || NO_GROUPS;
+    const layerGroups = activeLayer?.groups?.length ? activeLayer.groups : NO_GROUPS;
     const activeGroup = projectService.getActiveLayerGroupForFrame(currentInt);
     const isPivot = canvasService.isPivotMode();
 
@@ -517,7 +736,14 @@
       setField(frameStrip, 'framePixels', projState.frame_pixels);
       setField(frameStrip, 'spriteWidth', projState.meta.canvas_width);
       setField(frameStrip, 'spriteHeight', projState.meta.canvas_height);
-      setField(frameStrip, 'animations', projState.animations);
+      // Copies for the same reason as the layer list: clips are updated in place.
+      const clipsStamp = projState.animations.map((clip: any) => `${clip.id}|${clip.name}|${clip.total_frames}`).join(';');
+      if (clipsStamp !== lastClipsStamp) {
+        lastClipsStamp = clipsStamp;
+        frameStrip.data.animations = projState.animations.map((clip: any) => ({
+          id: clip.id, name: clip.name, total_frames: clip.total_frames,
+        }));
+      }
       setField(frameStrip, 'activeAnimationId', projState.activeAnimationId);
       setField(frameStrip, 'layerGroups', layerGroups);
       setField(frameStrip, 'activeGroup', activeGroup);
@@ -529,12 +755,86 @@
       const stamp = projectService.getFramesStamp();
       if (stamp !== lastFramesStamp) {
         lastFramesStamp = stamp;
-        frameStrip.data.frameEpoch = projectService.getFramesEpoch();
+        setField(frameStrip, 'frameEpoch', projectService.getFramesEpoch());
         frameStrip.data.frameRevisions = projectService.getFrameRevisions();
       }
       syncTimelinePlayhead(currentInt, projState.meta.total_frames, animState.isPlaying);
     }
+    syncRig(projState, animState);
+    syncAnchor(animState);
+  };
 
+  let lastRigStamp = '';
+  let lastPoseKeysStamp = '';
+
+  /** Feeds the rig panel, the timeline key markers and the joint overlay. */
+  const syncRig = (projState: any, animState: any): void => {
+    if (animState.isPlaying) {
+      canvasService.setRigOverlay(null);
+      return;
+    }
+    const { joints, activeKeys, anyKeys, ...view } = projectService.getRigView(selectedFrameIndex);
+    canvasService.setRigOverlay(isPoseTool ? { joints, activeId: projState.selectedLayerId } : null);
+
+    const keysStamp = JSON.stringify([view.rigged, activeKeys, anyKeys]);
+    if (frameStrip?.data && keysStamp !== lastPoseKeysStamp) {
+      lastPoseKeysStamp = keysStamp;
+      frameStrip.data.poseKeys = { rigged: view.rigged, active: activeKeys, any: anyKeys };
+    }
+    if (!rigPanel?.data) return;
+    const layersStamp = projState.layers.map((layer: any) => `${layer.id}:${layer.name}`).join(';');
+    const rigStamp = JSON.stringify([view, projState.selectedLayerId, layersStamp]);
+    if (rigStamp !== lastRigStamp) {
+      lastRigStamp = rigStamp;
+      setField(rigPanel, 'selectedLayerId', projState.selectedLayerId);
+      rigPanel.data.layers = projState.layers.map((layer: any) => ({ id: layer.id, name: layer.name }));
+      rigPanel.data.view = view;
+      if (spriteBar?.data) spriteBar.data.view = view;
+    }
+    setField(rigPanel, 'totalFrames', projState.meta.total_frames);
+    setField(rigPanel, 'canPaste', projectService.hasCopiedPose());
+  };
+
+  /** Keeps the destination list and the colour of the lasso panel up to date. */
+  const syncSplit = (): void => {
+    if (rigPanel?.data) {
+      setField(rigPanel, 'trailNewest', pixelPalette?.data?.primaryColor || '#000000');
+      setField(rigPanel, 'trailOldest', pixelPalette?.data?.secondaryColor || '#ffffff');
+    }
+    if (!splitPanel?.data?.active) return;
+    const state = projectService.getState();
+    const source = state.selectedLayerId;
+    const layers = state.layers.filter((layer: any) => !layer.rig && layer.id !== source).map((layer: any) => ({ id: layer.id, name: layer.name }));
+    const color = pixelPalette?.data?.primaryColor || '#000000';
+    const blocked = !!state.layers.find((layer: any) => layer.id === source)?.rig;
+    const stamp = JSON.stringify([layers, color, blocked]);
+    if (stamp === lastSplitStamp) return;
+    lastSplitStamp = stamp;
+    splitPanel.data.layers = layers;
+    splitPanel.data.color = color;
+    splitPanel.data.blocked = blocked;
+    if (!layers.some((layer: any) => layer.id === splitPanel.data.target)) splitPanel.data.target = '';
+  };
+
+  let lastAnchorStamp = '';
+
+  /** Shows the anchor and, while its tool is active, what the export will be trimmed to. */
+  const syncAnchor = (animState: any): void => {
+    const anchor = projectService.getAnchor();
+    const bounds = isAnchorTool ? projectService.getClipBounds() : null;
+    canvasService.setAnchorOverlay(isAnchorTool && !animState.isPlaying ? { anchor, bounds } : null);
+    const trimmed = bounds ? `${bounds.right - bounds.left} × ${bounds.bottom - bounds.top}` : '';
+    const stamp = `${anchor.x},${anchor.y},${trimmed}`;
+    if (!anchorPanel?.data || stamp === lastAnchorStamp) return;
+    lastAnchorStamp = stamp;
+    anchorPanel.data.anchor = anchor;
+    anchorPanel.data.trimmed = trimmed;
+  };
+
+  /** Persists a rig change. The engine is only reloaded if the skeleton it reads changed. */
+  const afterRigChange = (): void => {
+    animationService.reloadProject(projectService.getEngineJson());
+    saveCurrentProject();
   };
 
   /**
@@ -579,11 +879,25 @@
         const layersStamp = projectService.getLayersStamp();
         if (layersStamp !== lastLayersStamp) {
           lastLayersStamp = layersStamp;
-          hierarchyTree.data.layers = projState.layers;
+          // Copies, not the live objects: the project mutates those in place, so the panel
+          // would compare a layer with itself and never show a rename.
+          hierarchyTree.data.layers = projState.layers.map((layer: any) => ({
+            id: layer.id,
+            name: layer.name,
+            parent_id: layer.parent_id ?? null,
+            visible: layer.visible !== false,
+            relative_to_parent: layer.relative_to_parent !== false,
+            default_transform: { opacity: layer.default_transform?.opacity ?? 1 },
+          }));
         }
         setField(hierarchyTree, 'selectedLayerId', projState.selectedLayerId);
+        setField(canvasStage, 'activeLayerName', projState.layers.find((layer: any) => layer.id === projState.selectedLayerId)?.name || '');
         setField(hierarchyTree, 'allLayersSelected', allLayersSelected);
         setField(hierarchyTree, 'isPivotMode', canvasService.isPivotMode());
+      }
+
+      if (pixelPalette?.data && pixelPalette.data.customColors.join() !== projState.colors.join()) {
+        pixelPalette.data.customColors = [...projState.colors];
       }
 
       canvasWidth = projState.meta.canvas_width;
@@ -607,11 +921,7 @@
       // Don't intercept when user is typing in inputs or textareas
       const target = e.target as HTMLElement | null;
       if (
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.isContentEditable ||
-          target.classList.contains('layer-rename-input'))
+        isTyping(target as any, e.key) || document.querySelector('dialog[open]')
       ) {
         return;
       }
@@ -651,33 +961,64 @@
         return;
       }
 
-      // Palette color swap shortcuts: X or temporary swap with Cmd/Alt
+      // Brush size: the keys tablets usually assign to their buttons
+      if (e.key === '[' || e.key === ']') {
+        changeBrush({ size: canvasService.getBrush().size + (e.key === ']' ? 1 : -1) });
+        return;
+      }
+
+      const shortcut = readShortcut(e);
+      if (shortcut && 'command' in shortcut && shortcut.command === 'menu') {
+        e.preventDefault();
+        if (e.repeat) return;
+        if (quickMenu?.data?.open) {
+          closeQuickMenu();
+          return;
+        }
+        menuKey = { key: e.key.toLowerCase(), at: Date.now(), picked: false };
+      } else if (e.key === 'Escape') closeQuickMenu();
+      if (shortcut) {
+        e.preventDefault();
+        if (!('command' in shortcut) || shortcut.command !== 'menu') closeQuickMenu();
+        runShortcut(shortcut);
+        return;
+      }
+
+      // Palette color swap shortcuts: X
       if (e.key === 'x' || e.key === 'X') {
         swapPaletteColors();
         return;
       }
 
-      if ((e.key === 'Meta' || e.key === 'Alt') && !isTempSwapped) {
-        isTempSwapped = true;
-        swapPaletteColors();
-        if (pixelPalette?.data) pixelPalette.data.isTempSwapped = true;
-      }
+      // Alt alone opens the menu of the browser, and here it borrows the eyedropper.
+      if (e.key === 'Alt') e.preventDefault();
     });
 
+    window.addEventListener('pointermove', (e) => { Object.assign(pointer, { x: e.clientX, y: e.clientY }); }, true);
     window.addEventListener('keyup', (e: KeyboardEvent) => {
-      if (isTempSwapped && (e.key === 'Meta' || e.key === 'Alt') && !e.metaKey && !e.altKey) {
-        isTempSwapped = false;
-        swapPaletteColors();
-        if (pixelPalette?.data) pixelPalette.data.isTempSwapped = false;
-      }
+      if (e.key.toLowerCase() !== menuKey?.key) return;
+      // A tap leaves it open until something is picked.
+      if (menuKey.picked || Date.now() - menuKey.at > 350) closeQuickMenu();
+      menuKey = null;
     });
+    window.addEventListener('blur', closeQuickMenu);
+    // Pressing outside closes it and does what it would have done.
+    window.addEventListener('pointerdown', (e) => {
+      if (!(e.target as HTMLElement).closest?.('.quick-colors, .quick-layers, [data-quick-open]')) closeQuickMenu();
+    }, true);
 
-    window.addEventListener('blur', () => {
-      if (isTempSwapped) {
-        isTempSwapped = false;
-        swapPaletteColors();
-        if (pixelPalette?.data) pixelPalette.data.isTempSwapped = false;
-      }
+    // A finished field gives the keyboard back, or the next shortcut would edit it again.
+    let pointedAt: EventTarget | null = null;
+    window.addEventListener('pointerdown', (e) => { pointedAt = e.target; }, true);
+    window.addEventListener('keydown', (e: KeyboardEvent) => {
+      pointedAt = null;
+      const field = e.target as HTMLElement;
+      if (e.key === 'Enter' && field.tagName === 'INPUT' && !field.closest('dialog')) field.blur();
+    });
+    root.addEventListener('change', (e: Event) => {
+      // Somebody going through a list or a slider with the arrows keeps it.
+      const field = e.target as HTMLElement;
+      if (field.matches('select, input[type="range"]') && pointedAt && !field.closest('dialog')) field.blur();
     });
   };
 
@@ -706,15 +1047,28 @@
 
   const root = document.querySelector('.app-container') || document.body;
 
+  // The two colours next to the tools, whoever changes them.
+  let shownColors = '';
+  canvasService.subscribe(() => {
+    const { primary, secondary } = canvasService.getColors();
+    if (shownColors === `${primary} ${secondary}`) return;
+    shownColors = `${primary} ${secondary}`;
+    for (const [name, color] of [['primary', primary], ['secondary', secondary]]) {
+      const slot = root.querySelector<HTMLElement>(`.tool-color.is-${name}`);
+      slot?.classList.toggle('is-eraser', color === '__eraser__');
+      slot?.style.setProperty('background-color', color === '__eraser__' ? '#fff' : color);
+    }
+  });
+
   // Mount CanvasStage Component
   canvasStage = CanvasStageComponent.mount(root.querySelector('.canvas-stage-wrapper'), {
     t,
     canvasService,
     Icon,
     isAllLayersSelected: () => allLayersSelected,
-    onPickColor: (color: string) => {
-      if (pixelPalette?.data) pixelPalette.data.primaryColor = color;
-      canvasService.setPrimaryColor(color);
+    onPickColor: (color: string, secondary = false) => {
+      pixelPalette?.data?.[secondary ? 'onSelectSecondary' : 'onSelectPrimary']?.(color);
+      syncSplit();
     },
     onReplaceAt: (pixel: { x: number; y: number }, color: string) => {
       const scope = paintScope();
@@ -848,6 +1202,74 @@
         }
       }
     },
+    onToolChange: (tool: string, isPose: boolean) => {
+      isPoseTool = isPose;
+      isAnchorTool = tool === 'anchor';
+      root.querySelectorAll<HTMLElement>('[data-options-for]').forEach((group) => {
+        group.hidden = !group.dataset.optionsFor!.split(' ').includes(tool);
+      });
+      // Whoever is posing needs the rig at hand; whoever is drawing, the colours.
+      root.querySelector('.sidebar-scrollable')?.classList.toggle('is-posing', isPose);
+      if (splitPanel?.data) splitPanel.data.active = tool === 'lasso';
+      syncSplit();
+      syncRig(projectService.getState(), animationService.getState());
+      syncAnchor(animationService.getState());
+    },
+    onSetAnchor: (point: { x: number; y: number }) => {
+      projectService.setAnchor(point.x, point.y);
+      afterRigChange();
+    },
+    onPoseStart: (tool: string, point: { x: number; y: number }): boolean => {
+      const pixel = { x: Math.floor(point.x), y: Math.floor(point.y) };
+      const selectedId = projectService.getState().selectedLayerId;
+      if (tool === 'joint') {
+        if (selectedId) projectService.placeJoint(selectedId, selectedFrameIndex, pixel);
+        afterRigChange();
+        return false;
+      }
+      // Grabbing a part selects it; grabbing the background keeps posing the active one,
+      // which is how a limb hidden behind another is reached.
+      const picked = projectService.pickPart(selectedFrameIndex, pixel) || selectedId;
+      if (!picked) return false;
+      if (picked !== selectedId) projectService.selectLayer(picked);
+      return projectService.beginPoseEdit(picked, selectedFrameIndex, tool === 'move-part' ? 'move' : tool as 'rotate' | 'reach', point);
+    },
+    onPickLayer: (pixel: { x: number; y: number }) => {
+      const found = projectService.layerUnder(selectedFrameIndex, pixel, true);
+      if (found) hierarchyTree?.data?.onSelectLayer?.(found);
+    },
+    onPoseMove: (point: { x: number; y: number }, constrain: boolean) => projectService.updatePoseEdit(point, constrain),
+    onOpenQuickMenu: () => { if (quickMenu?.data?.open) closeQuickMenu(); else openQuickMenu(); },
+    onBrushSize: (size: number) => changeBrush({ size: Math.max(1, Math.min(MAX_BRUSH_SIZE, size)) }),
+    getLayerAt: (pixel: { x: number; y: number }) => {
+      const id = projectService.layerUnder(selectedFrameIndex, pixel);
+      const layer = projectService.getState().layers.find((item: any) => item.id === id);
+      return layer ? { id, name: layer.name, pixels: projectService.getLayerFramePixels(id!, selectedFrameIndex) || {} } : null;
+    },
+    onGrabLayer: (pixel: { x: number; y: number }, point: { x: number; y: number }): 'pose' | 'layer' | null => {
+      const id = projectService.layerUnder(selectedFrameIndex, pixel);
+      if (!id) return null;
+      if (id !== projectService.getState().selectedLayerId) hierarchyTree?.data?.onSelectLayer?.(id);
+      if (!projectService.getState().layers.find((layer: any) => layer.id === id)?.rig) return 'layer';
+      return projectService.beginPoseEdit(id, selectedFrameIndex, 'move', point) ? 'pose' : null;
+    },
+    onLasso: (outline: Array<{ x: number; y: number }>) => {
+      const source = projectService.getState().selectedLayerId;
+      if (!source || !splitPanel?.data) return;
+      const { target, onlyColor, allFrames, fill } = splitPanel.data;
+      const color = pixelPalette?.data?.primaryColor;
+      const made = projectService.splitToLayer(source, outline, {
+        target: target || null, color: onlyColor ? color : null, frame: allFrames ? null : selectedFrameIndex, fill,
+      });
+      if (!made) return;
+      // A second lasso goes on filling the layer that the first one created.
+      splitPanel.data.target = made;
+      afterRigChange();
+      syncSplit();
+    },
+    onPoseEnd: () => {
+      if (projectService.finishPoseEdit()) afterRigChange();
+    },
     onZoomChange: (zoomVal: number) => {
       currentZoom = zoomVal;
     },
@@ -896,6 +1318,7 @@
       allLayersSelected = !allLayersSelected;
       updateLayerToolMode();
     },
+    onImport: () => root.querySelector('#input-import-png')?.click(),
     onAddLayer: () => {
       projectService.addLayer();
       animationService.reloadProject(projectService.getEngineJson());
@@ -931,6 +1354,7 @@
         saveCurrentProject();
       }
     },
+    onDuplicateLayer: (layerId: string) => askDuplicate(layerId),
     onTogglePivotMode: () => {
       // Legacy HierarchyTree pivot toggle no longer used
     },
@@ -938,6 +1362,97 @@
       projectService.reorderLayer(layerId, targetIndex, newParentId);
       animationService.reloadProject(projectService.getEngineJson());
       saveCurrentProject();
+    },
+  });
+
+  spriteBar = SpriteBarComponent.mount(root.querySelector('.sprite-bar-wrapper'), {
+    t,
+    view: null,
+    onSetPose: (change: any) => rigPanel?.data?.onSetPose?.(change),
+    onAddDrawing: () => {
+      const selectedId = projectService.getState().selectedLayerId;
+      if (selectedId) projectService.addDrawing(selectedId, selectedFrameIndex);
+      afterRigChange();
+    },
+  });
+
+  rigPanel = RigPanelComponent.mount(root.querySelector('.rig-wrapper'), {
+    t,
+    view: null,
+    layers: [],
+    selectedLayerId: null,
+    totalFrames: 1,
+    canPaste: false,
+    onSetParent: (parentId: string | null) => {
+      const selectedId = projectService.getState().selectedLayerId;
+      if (selectedId) projectService.setLayerParent(selectedId, parentId);
+      afterRigChange();
+    },
+    onSetPose: (change: any) => {
+      const selectedId = projectService.getState().selectedLayerId;
+      if (selectedId) projectService.setPose(selectedId, selectedFrameIndex, change);
+      afterRigChange();
+    },
+    onSetOptions: (options: any) => {
+      const selectedId = projectService.getState().selectedLayerId;
+      if (selectedId) projectService.setRigOptions(selectedId, options);
+      afterRigChange();
+    },
+    onKeyAll: () => {
+      projectService.keyAllParts(selectedFrameIndex);
+      afterRigChange();
+    },
+    onDeleteKey: () => {
+      projectService.deletePoseKey(projectService.getState().selectedLayerId, selectedFrameIndex);
+      afterRigChange();
+    },
+    onCopyPose: () => {
+      projectService.copyPose(selectedFrameIndex);
+      setField(rigPanel, 'canPaste', projectService.hasCopiedPose());
+    },
+    onPastePose: (swapSides: boolean, keepHolds = false) => {
+      projectService.pastePose(selectedFrameIndex, swapSides, keepHolds);
+      afterRigChange();
+    },
+    onInbetween: () => {
+      const selectedId = projectService.getState().selectedLayerId;
+      if (selectedId) projectService.inbetweenDrawings(selectedId, selectedFrameIndex);
+      afterRigChange();
+    },
+    onInbetweenAll: () => {
+      const selectedId = projectService.getState().selectedLayerId;
+      if (selectedId) projectService.inbetweenClip(selectedId);
+      afterRigChange();
+    },
+    onSpread: (step: number) => {
+      projectService.spreadFrames(step);
+      selectedFrameIndex = Math.min(selectedFrameIndex * step, projectService.getState().meta.total_frames - 1);
+      afterRigChange();
+      animationService.seek(selectedFrameIndex);
+    },
+    onSetFrames: (count: number) => {
+      projectService.setTotalFrames(count);
+      animationService.reloadProject(projectService.getEngineJson());
+      selectedFrameIndex = Math.min(selectedFrameIndex, projectService.getState().meta.total_frames - 1);
+      animationService.seek(selectedFrameIndex);
+      saveCurrentProject();
+    },
+    onSetLoop: (loop: boolean) => {
+      projectService.setClipLoop(loop);
+      afterRigChange();
+    },
+    trailNewest: '#000000',
+    trailOldest: '#ffffff',
+    onTrail: (count: number, colors: string[], arc: number) => {
+      const selectedId = projectService.getState().selectedLayerId;
+      if (selectedId) projectService.addTrail(selectedId, selectedFrameIndex, count, [...colors], arc);
+      afterRigChange();
+    },
+    onSetSymmetric: (on: boolean) => projectService.setSymmetric(on),
+    onMirror: () => {
+      const selectedId = projectService.getState().selectedLayerId;
+      if (selectedId) projectService.mirrorLimb(selectedId, selectedFrameIndex);
+      afterRigChange();
     },
   });
 
@@ -955,6 +1470,7 @@
     animations: [],
     activeAnimationId: '',
     layerGroups: [],
+    poseKeys: null,
     activeGroup: null,
     isPivotMode: false,
     canUndo: false,
@@ -1134,23 +1650,73 @@
   });
 
 
+  anchorPanel = AnchorPanelComponent.mount(root.querySelector('.anchor-wrapper'), {
+    t,
+    Icon,
+    anchor: projectService.getAnchor(),
+    trimmed: '',
+    onSetAnchor: ({ x, y }: { x: number; y: number }) => {
+      projectService.setAnchor(x, y);
+      afterRigChange();
+    },
+    onFeet: () => {
+      projectService.anchorToFeet(selectedFrameIndex);
+      afterRigChange();
+    },
+  });
+
+  brushPanel = BrushPanelComponent.mount(root.querySelector('.brush-wrapper'), {
+    t,
+    Icon,
+    brush: { ...canvasService.getBrush() },
+    maxSize: MAX_BRUSH_SIZE,
+    onChange: (change: any) => {
+      changeBrush(change);
+      const pencil = root.querySelector<HTMLButtonElement>('[data-paint-tool="pencil"]');
+      if (pencil?.getAttribute('aria-pressed') !== 'true') pencil?.click();
+    },
+  });
+
+  splitPanel = SplitPanelComponent.mount(root.querySelector('.split-wrapper'), {
+    t,
+    active: false,
+    layers: [],
+    target: '',
+    color: '#000000',
+    onlyColor: false,
+    allFrames: false,
+    fill: true,
+    blocked: false,
+    onChange: (change: any) => Object.assign(splitPanel.data, change),
+  });
+
   pixelPalette = PixelPaletteComponent.mount(root.querySelector('.palette-wrapper'), {
     t,
     primaryColor: '#000000',
     secondaryColor: '#ffffff',
-    isTempSwapped: false,
     palette: PIXEL_ART_PALETTE,
+    customColors: [...projectService.getState().colors],
+    onAddColors: (colors: string[]) => {
+      projectService.addColors(colors);
+      saveCurrentProject();
+    },
+    onRemoveColor: (color: string) => {
+      projectService.removeColor(color);
+      saveCurrentProject();
+    },
     onSelectPrimary: (color: string) => {
       if (pixelPalette?.data) {
         pixelPalette.data.primaryColor = color;
       }
       canvasService.setPrimaryColor(color);
+      syncSplit();
     },
     onSelectSecondary: (color: string) => {
       if (pixelPalette?.data) {
         pixelPalette.data.secondaryColor = color;
       }
       canvasService.setSecondaryColor(color);
+      syncSplit();
     },
     onSelectColors: (primary: string, secondary: string) => {
       if (pixelPalette?.data) {
@@ -1158,6 +1724,7 @@
         pixelPalette.data.secondaryColor = secondary;
       }
       canvasService.setColors(primary, secondary);
+      syncSplit();
     },
     onSwapColors: () => {
       swapPaletteColors();
@@ -1218,10 +1785,83 @@
     open: false,
     frameNumber: 1,
     animationName: '',
-    onExport: (scope: string, format: string) => exportSelection(scope, format),
+    canvasWidth: 64,
+    canvasHeight: 64,
+    onExport: (scope: string, format: string, gif: any) => exportSelection(scope, format, gif),
     onClose: () => {
       if (exportModal?.data) exportModal.data.open = false;
     },
+  });
+
+  duplicateModal = DuplicateModalComponent.mount(root.querySelector('.duplicate-modal-wrapper'), {
+    t,
+    open: false,
+    source: null,
+    preview: (options: any) => projectService.previewDuplicate(duplicateModal.data.source.id, selectedFrameIndex, options),
+    onConfirm: (options: any) => {
+      duplicateModal.data.open = false;
+      if (!projectService.duplicateLayer(duplicateModal.data.source.id, options)) return;
+      allLayersSelected = false;
+      updateLayerToolMode();
+      animationService.reloadProject(projectService.getEngineJson());
+      saveCurrentProject();
+    },
+    onClose: () => {
+      if (duplicateModal?.data) duplicateModal.data.open = false;
+    },
+  });
+
+  importModal = ImportModalComponent.mount(root.querySelector('.import-modal-wrapper'), {
+    t,
+    open: false,
+    images: null,
+    room: 240,
+    canvas: { width: 64, height: 64 },
+    onImport: confirmImport,
+    onClose: () => {
+      if (importModal?.data) importModal.data.open = false;
+    },
+  });
+
+  quickMenu = QuickMenuComponent.mount(root.querySelector('.quick-menu-wrapper'), {
+    t,
+    open: false,
+    x: 0,
+    y: 0,
+    colors: [],
+    layers: [],
+    primary: '',
+    secondary: '',
+    activeId: null,
+    onColor: (color: string, second: boolean) => {
+      pixelPalette?.data?.[second ? 'onSelectSecondary' : 'onSelectPrimary']?.(color);
+      quickMenu.data[second ? 'secondary' : 'primary'] = color;
+      syncSplit();
+      afterQuickPick();
+    },
+    onLayer: (id: string) => {
+      hierarchyTree?.data?.onSelectLayer?.(id);
+      quickMenu.data.activeId = id;
+      afterQuickPick();
+    },
+  });
+
+  shortcutsModal = ShortcutsModalComponent.mount(root.querySelector('.shortcuts-modal-wrapper'), {
+    t,
+    open: false,
+    onClose: () => { shortcutsModal.data.open = false; },
+  });
+
+  // Pictures dropped anywhere on the editor are imported. Layers and frames have their own
+  // drag and drop, which never carries files.
+  const carriesFiles = (event: DragEvent) => !!event.dataTransfer?.types.includes('Files');
+  root.addEventListener('dragover', (event: DragEvent) => {
+    if (carriesFiles(event)) event.preventDefault();
+  });
+  root.addEventListener('drop', (event: DragEvent) => {
+    if (!carriesFiles(event)) return;
+    event.preventDefault();
+    if (hasActiveProject) openImport([...event.dataTransfer!.files]);
   });
 
   // A pending debounced write must not be lost when the tab closes or is hidden.
@@ -1240,7 +1880,7 @@
   <div class="app-topbar">
     <div class="topbar-left">
       <div class="app-logo">
-        <img src="./icon-192.svg" class="logo-pixel-img" width="22" height="22" alt="Logo" />
+        <img src="./icon-small.svg" class="logo-pixel-img" width="32" height="32" alt="Logo" />
         <span class="logo-text">{{ t('app.name') }}</span>
       </div>
 
@@ -1251,8 +1891,9 @@
     <div class="topbar-center">
       <select :if="hasActiveProject" id="topbar-size-badge" class="badge-tag topbar-select"
         :value="currentSizeValue" :title="t('settings.canvas_size')" @change="handleCanvasSizeChange">
-        <option :each="preset in STANDARD_PIXEL_SIZES" :key="preset.labelKey"
-          :value="`${preset.width}x${preset.height}`">{{ preset.width }} × {{ preset.height }} px</option>
+        <option :each="preset in sizeOptions" :key="`${preset.width}x${preset.height}`"
+          :value="`${preset.width}x${preset.height}`" :selected="`${preset.width}x${preset.height}` === currentSizeValue">{{ preset.width }} × {{ preset.height }} px</option>
+        <option value="custom">{{ t('sizes.custom') }}</option>
       </select>
       <select :if="hasActiveProject" id="topbar-fps-badge" class="badge-tag topbar-select"
         :value="String(fps || 12)" :title="t('settings.fps')" @change="handleFpsChange">
@@ -1296,20 +1937,21 @@
   <div class="app-workspace" :style="`display: ${hasActiveProject ? 'grid' : 'none'};`">
     <!-- Center Canvas & Bottom Timeline -->
     <div class="center-workspace">
+      <div class="context-bar" role="toolbar" :aria-label="t('canvas.options')">
+        <div class="brush-wrapper" data-options-for="pencil"></div>
+        <label class="paint-option" data-options-for="line rectangle circle triangle" hidden><input type="checkbox" class="shape-filled" />{{ t('canvas.filled') }}</label>
+        <div class="paint-actions" data-options-for="selection" role="group" :aria-label="t('canvas.selection')" hidden>
+          <button type="button" class="btn-paint-tool" data-selection-action="copy" :title="t('canvas.copy')" :aria-label="t('canvas.copy')"><Icon name="copy" :size="16" /></button>
+          <button type="button" class="btn-paint-tool" data-selection-action="cut" :title="t('canvas.cut')" :aria-label="t('canvas.cut')"><Icon name="scissors" :size="16" /></button>
+          <button type="button" class="btn-paint-tool" data-selection-action="paste" :title="t('canvas.paste')" :aria-label="t('canvas.paste')"><Icon name="clipboard" :size="16" /></button>
+          <button type="button" class="btn-paint-tool" data-selection-action="delete" :title="t('canvas.delete_selection')" :aria-label="t('canvas.delete_selection')"><Icon name="trash-2" :size="16" /></button>
+        </div>
+        <div class="split-wrapper" data-options-for="lasso" hidden></div>
+        <div class="sprite-bar-wrapper"></div>
+      </div>
       <div class="canvas-viewport-panel">
-        <div class="canvas-stage-wrapper"></div>
-      </div>
-      <div class="timeline-docked-panel">
-        <div class="framestrip-wrapper"></div>
-      </div>
-    </div>
-
-    <!-- Right Side Tools Sidebar -->
-    <div class="sidebar-docked-panel">
-      <div class="sidebar-scrollable">
-        <div class="hierarchy-wrapper"></div>
-        <section class="paint-tools-panel" :aria-label="t('canvas.tools')">
-          <div class="paint-tools" role="group" :aria-label="t('canvas.paint_group')">
+        <div class="tool-bar" role="toolbar" aria-orientation="vertical" :aria-label="t('canvas.tools')">
+          <div class="tool-group">
             <button type="button" class="btn-paint-tool is-active" data-paint-tool="pencil" aria-pressed="true" :title="t('canvas.pencil')" :aria-label="t('canvas.pencil')"><Icon name="pencil" :size="16" /></button>
             <button type="button" class="btn-paint-tool" data-paint-tool="fill" aria-pressed="false" :title="t('canvas.fill')" :aria-label="t('canvas.fill')"><Icon name="paint-bucket" :size="16" /></button>
             <button type="button" class="btn-paint-tool" data-paint-tool="replace" aria-pressed="false" :title="t('canvas.replace')" :aria-label="t('canvas.replace')"><Icon name="refresh-cw" :size="16" /></button>
@@ -1328,26 +1970,42 @@
                 <button type="button" data-shape-choice="triangle"><Icon name="triangle" :size="16" />{{ t('canvas.triangle') }}</button>
               </div>
             </div>
+            <button type="button" class="btn-paint-tool" data-paint-tool="picker" aria-pressed="false" :title="t('canvas.picker')" :aria-label="t('canvas.picker')"><Icon name="pipette" :size="16" /></button>
           </div>
-          <label class="paint-option"><input type="checkbox" class="shape-filled" />{{ t('canvas.filled') }}</label>
-          <div class="paint-actions selection-tools" role="group" :aria-label="t('canvas.selection')">
+          <div class="tool-group">
             <button type="button" class="btn-paint-tool" data-paint-tool="selection" aria-pressed="false" :title="t('canvas.selection')" :aria-label="t('canvas.selection')"><Icon name="scan" :size="16" /></button>
-            <button type="button" class="btn-paint-tool" data-selection-action="copy" :title="t('canvas.copy')" :aria-label="t('canvas.copy')"><Icon name="copy" :size="16" /></button>
-            <button type="button" class="btn-paint-tool" data-selection-action="cut" :title="t('canvas.cut')" :aria-label="t('canvas.cut')"><Icon name="scissors" :size="16" /></button>
-            <button type="button" class="btn-paint-tool" data-selection-action="paste" :title="t('canvas.paste')" :aria-label="t('canvas.paste')"><Icon name="clipboard" :size="16" /></button>
-            <button type="button" class="btn-paint-tool" data-selection-action="delete" :title="t('canvas.delete_selection')" :aria-label="t('canvas.delete_selection')"><Icon name="trash-2" :size="16" /></button>
+            <button type="button" class="btn-paint-tool" data-paint-tool="lasso" aria-pressed="false" :title="t('split.title')" :aria-label="t('split.title')"><Icon name="lasso" :size="16" /></button>
           </div>
+          <div class="tool-group" :aria-label="t('rig.tools')" role="group">
+            <button type="button" class="btn-paint-tool" data-paint-tool="joint" aria-pressed="false" :title="t('rig.joint')" :aria-label="t('rig.joint')"><Icon name="crosshair" :size="16" /></button>
+            <button type="button" class="btn-paint-tool" data-paint-tool="rotate" aria-pressed="false" :title="t('rig.rotate')" :aria-label="t('rig.rotate')"><Icon name="rotate-cw" :size="16" /></button>
+            <button type="button" class="btn-paint-tool" data-paint-tool="reach" aria-pressed="false" :title="t('rig.reach')" :aria-label="t('rig.reach')"><Icon name="bone" :size="16" /></button>
+            <button type="button" class="btn-paint-tool" data-paint-tool="move-part" aria-pressed="false" :title="t('rig.move')" :aria-label="t('rig.move')"><Icon name="move" :size="16" /></button>
+          </div>
+          <button type="button" class="tool-colors" :title="t('palette.swap_title')" :aria-label="t('palette.swap_title')" @click="swapPaletteColors()">
+            <span class="tool-color is-secondary"></span><span class="tool-color is-primary"></span>
+          </button>
+        </div>
+        <div class="canvas-stage-wrapper"></div>
+      </div>
+      <div class="timeline-docked-panel">
+        <div class="framestrip-wrapper"></div>
+      </div>
+    </div>
+
+    <!-- Right Side Sidebar: the layers stay in view, the rest scrolls -->
+    <div class="sidebar-docked-panel">
+      <div class="hierarchy-wrapper"></div>
+      <div class="sidebar-scrollable">
+        <div class="palette-wrapper"></div>
+        <div class="rig-wrapper"></div>
+        <section class="paint-tools-panel" :aria-label="t('canvas.symmetry')">
           <div class="paint-actions" role="group" :aria-label="t('canvas.symmetry')">
             <button type="button" class="btn-paint-tool" @click="handleMirror('horizontal')" :title="t('canvas.mirror_horizontal')" :aria-label="t('canvas.mirror_horizontal')"><Icon name="flip-horizontal" :size="16" /></button>
             <button type="button" class="btn-paint-tool" @click="handleMirror('vertical')" :title="t('canvas.mirror_vertical')" :aria-label="t('canvas.mirror_vertical')"><Icon name="flip-vertical" :size="16" /></button>
           </div>
+          <div class="anchor-wrapper"></div>
         </section>
-        <div class="palette-tools-group">
-          <div class="palette-picker-row">
-            <button type="button" class="btn-paint-tool" data-paint-tool="picker" aria-pressed="false" :title="t('canvas.picker')" :aria-label="t('canvas.picker')"><Icon name="pipette" :size="16" /></button>
-          </div>
-          <div class="palette-wrapper"></div>
-        </div>
       </div>
     </div>
   </div>
@@ -1355,5 +2013,10 @@
   <!-- Modal Container -->
   <div class="modal-wrapper"></div>
   <div class="text-modal-wrapper"></div>
+  <div class="duplicate-modal-wrapper"></div>
   <div class="export-modal-wrapper"></div>
+  <div class="import-modal-wrapper"></div>
+  <div class="shortcuts-modal-wrapper"></div>
+  <div class="quick-menu-wrapper"></div>
+  <input id="input-import-png" type="file" accept="image/png,image/webp,image/gif" multiple hidden @change="pickImages($event)" />
 </div>

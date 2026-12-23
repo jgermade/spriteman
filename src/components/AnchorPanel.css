@@ -1,0 +1,8 @@
+    .anchor-panel { display: grid; gap: 0.35rem; }
+
+    .anchor-row {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto;
+      align-items: end;
+      gap: 0.4rem;
+    }

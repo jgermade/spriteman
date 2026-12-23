@@ -98,3 +98,23 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+
+.export-gif {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.6rem 1rem;
+}
+
+.export-gif .rig-field { flex: 1 1 180px; }
+
+.export-gif .paint-option { min-height: 30px; }
+
+.export-gif input[type='color'] {
+  width: 34px;
+  height: 26px;
+  padding: 0;
+  background: none;
+  border: 1px solid #26364c;
+  border-radius: 4px;
+}

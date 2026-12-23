@@ -7,6 +7,7 @@
   onSelectLayer,
   onSelectAllLayers,
   onAddLayer,
+  onImport,
   onTogglePivotMode,
   onToggleLayerRelative,
   onToggleLayerVisibility,
@@ -15,6 +16,7 @@
   onFinishLayerOpacityEdit,
   onRenameLayer,
   onDeleteLayer,
+  onDuplicateLayer,
   onReorderLayer
 }" type="text/typescript">
   const _d = (module: any) => module?.default ?? module;
@@ -243,7 +245,7 @@
 
         <span class="layer-name-container">
           <span :if="!!layer.parent_id" class="layer-child-arrow"><Icon name="corner-down-right" :size="12" /></span>
-          <span :if="renamingId !== layer.id" class="layer-name" :title="t('layers.rename_title')"
+          <span :if="renamingId !== layer.id" class="layer-name" :title="`${layer.name} — ${t('layers.rename_title')}`"
             @dblclick.stop="startRename(layer)">{{ layer.name }}</span>
           <input :else type="text" class="layer-rename-input" :value="renamingName"
             @input="renamingName = $event.target.value" @blur="commitRename(layer)"
@@ -296,6 +298,9 @@
           </div>
         </div>
 
+        <button class="btn-layer-action btn-layer-duplicate" :title="t('layers.duplicate_title')" :aria-label="t('layers.duplicate_title')"
+          @click.stop="onDuplicateLayer?.(layer.id)"><Icon name="copy" :size="13" /></button>
+
         <button class="btn-layer-action btn-layer-delete" :class="{ disabled: validLayers.length <= 1 }"
           :style="validLayers.length <= 1 ? 'opacity: 0.3; cursor: not-allowed;' : ''" :title="t('layers.delete_title')"
           @click.stop="handleDelete(layer.id)">
@@ -312,6 +317,10 @@
     <button class="layer-item new" :title="t('layers.add_title')" @click="onAddLayer?.()">
       <span class="layer-new-icon"><Icon name="plus" :size="14" /></span>
       <span class="layer-new-text">{{ t('layers.add') }}</span>
+    </button>
+    <button type="button" class="layer-item new layer-import" data-import="open" :title="t('import.open_title')" @click="onImport?.()">
+      <span class="layer-new-icon"><Icon name="image" :size="14" /></span>
+      <span class="layer-new-text">{{ t('import.open') }}</span>
     </button>
   </div>
 </div>

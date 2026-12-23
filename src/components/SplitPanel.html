@@ -1,0 +1,17 @@
+<script :setup="{ t, active, layers, target, color, onlyColor, allFrames, fill, blocked, onChange }" type="text/typescript">
+  $: options = layers || [];
+</script>
+
+<p :if="active && blocked" class="rig-hint">{{ t('split.blocked') }}</p>
+<div :elseif="active" class="split-panel" role="group" :aria-label="t('split.title')">
+  <label class="rig-field">{{ t('split.target') }}
+    <select data-split="target" @change="onChange?.({ target: $event.target.value })">
+      <option value="" :selected="!target">{{ t('split.new_layer') }}</option>
+      <option :each="layer in options" :key="layer.id" :value="layer.id" :selected="layer.id === target">{{ layer.name }}</option>
+    </select>
+  </label>
+  <label class="paint-option"><input type="checkbox" data-split="color" :checked="onlyColor" @change="onChange?.({ onlyColor: $event.target.checked })" />
+    {{ t('split.only_color') }}<span class="split-color" :style="{ background: color }"></span></label>
+  <label class="paint-option"><input type="checkbox" data-split="frames" :checked="allFrames" @change="onChange?.({ allFrames: $event.target.checked })" />{{ t('split.all_frames') }}</label>
+  <label class="paint-option" :title="t('split.fill_title')"><input type="checkbox" data-split="fill" :checked="fill" @change="onChange?.({ fill: $event.target.checked })" />{{ t('split.fill') }}</label>
+</div>

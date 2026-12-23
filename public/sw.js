@@ -11,7 +11,7 @@
  *  - fonts       → stale while revalidate, so an installed app keeps its typography offline.
  *  - everything else → cache first with a background refresh.
  */
-const VERSION = 'v2';
+const VERSION = 'v3';
 const SHELL_CACHE = `spritemotion-shell-${VERSION}`;
 const ASSET_CACHE = `spritemotion-assets-${VERSION}`;
 const FONT_CACHE = `spritemotion-fonts-${VERSION}`;
@@ -23,6 +23,8 @@ const SHELL_URLS = [
   './manifest.webmanifest',
   './icon-192.svg',
   './icon-512.svg',
+  './icon-small.svg',
+  './icon-maskable.svg',
   './favicon.ico',
   './examples/sample_walk.json',
 ];

@@ -11,6 +11,8 @@
  * The drawing context is expected to be scaled by `devicePixelRatio` by the caller, so
  * every coordinate here is in CSS pixels.
  */
+import type { Bounds } from '../helpers/bounds.helper';
+import { BrushSettings, normalizeBrush } from '../helpers/brush.helper';
 import {
   buildClusterOutline,
   composePixelBuffer,
@@ -42,6 +44,11 @@ export interface RedrawModifiers {
   isDragging?: boolean;
 }
 
+export interface RigOverlay {
+  joints: Array<{ id: string; parentId: string | null; x: number; y: number }>;
+  activeId: string | null;
+}
+
 export type CanvasChangeListener = () => void;
 
 const ERASER = '__eraser__';
@@ -50,6 +57,22 @@ const MAX_ZOOM = 32;
 const GRID_MIN_ZOOM = 4;
 
 const createBuffer = (): HTMLCanvasElement => document.createElement('canvas');
+
+export interface AnchorOverlay {
+  anchor: { x: number; y: number };
+  /** The part of the canvas the active clip is trimmed to on export. */
+  bounds: { left: number; top: number; right: number; bottom: number } | null;
+}
+
+const BRUSH_KEY = 'spritemotion.brush';
+
+const loadBrush = (): BrushSettings => {
+  try {
+    return normalizeBrush(JSON.parse(localStorage.getItem(BRUSH_KEY) || 'null'));
+  } catch {
+    return normalizeBrush(null);
+  }
+};
 
 class CanvasService {
   private zoom: number = 6;
@@ -71,6 +94,11 @@ class CanvasService {
   private hoveredReferenceId: string | null = null;
   private activeReferenceEndpoint: 'start' | 'end' | null = null;
   private isSettingPivot: boolean = false;
+  private rigOverlay: RigOverlay | null = null;
+  private anchorOverlay: AnchorOverlay | null = null;
+  private brush: BrushSettings = loadBrush();
+  /** Offsets of the brush shown under the pointer, or null for a single pixel. */
+  private cursorShape: Array<{ x: number; y: number }> | null = null;
 
   // Offscreen buffers at sprite resolution, rebuilt only when their source changes.
   private spriteBuffer: HTMLCanvasElement | null = null;
@@ -287,6 +315,24 @@ class CanvasService {
     this.notify();
   }
 
+  public getBrush(): BrushSettings {
+    return this.brush;
+  }
+
+  /** The brush is a preference of whoever is drawing, so it outlives the project. */
+  public setBrush(change: Partial<BrushSettings>): BrushSettings {
+    this.brush = normalizeBrush({ ...this.brush, ...change });
+    try {
+      localStorage.setItem(BRUSH_KEY, JSON.stringify(this.brush));
+    } catch { /* private browsing: it lasts for this visit */ }
+    return this.brush;
+  }
+
+  public setCursorShape(shape: Array<{ x: number; y: number }> | null): void {
+    this.cursorShape = shape;
+    this.notify();
+  }
+
   public setPivot(pivot: { x: number; y: number } | null): void {
     const same =
       (!pivot && !this.pivot) ||
@@ -357,13 +403,35 @@ class CanvasService {
   }
 
   public resetView(viewportWidth: number = 800, viewportHeight: number = 600): void {
-    const padding = 60;
+    // The buttons over the canvas sit in its corners, where a drawing rarely reaches.
+    const padding = 12;
     const availW = Math.max(100, viewportWidth - padding * 2);
     const availH = Math.max(100, viewportHeight - padding * 2);
     const fitZoom = Math.floor(Math.min(availW / this.spriteWidth, availH / this.spriteHeight));
     this.zoom = Math.max(MIN_ZOOM, Math.min(fitZoom, 24)) || 6;
     this.panX = 0;
     this.panY = 0;
+    this.emitZoom();
+    this.notify();
+  }
+
+  /**
+   * Brings part of the canvas closer, with some room around it to work. When it is already
+   * there, or it would not get any closer, goes back to the whole canvas.
+   */
+  public toggleFit(area: Bounds | null, viewportWidth: number, viewportHeight: number): void {
+    const [zoom, panX, panY] = [this.zoom, this.panX, this.panY];
+    this.resetView(viewportWidth, viewportHeight);
+    if (!area) return;
+    const room = Math.max(3, Math.round(Math.max(area.right - area.left, area.bottom - area.top) * 0.2));
+    const [left, top] = [Math.max(0, area.left - room), Math.max(0, area.top - room)];
+    const [right, bottom] = [Math.min(this.spriteWidth, area.right + room), Math.min(this.spriteHeight, area.bottom + room)];
+    const fit = Math.min(MAX_ZOOM, Math.floor(Math.min((viewportWidth - 24) / (right - left), (viewportHeight - 24) / (bottom - top))));
+    if (fit <= this.zoom) return;
+    const x = Math.round((this.spriteWidth / 2 - (left + right) / 2) * fit);
+    const y = Math.round((this.spriteHeight / 2 - (top + bottom) / 2) * fit);
+    if (zoom === fit && panX === x && panY === y) return;
+    [this.zoom, this.panX, this.panY] = [fit, x, y];
     this.emitZoom();
     this.notify();
   }
@@ -405,6 +473,87 @@ class CanvasService {
       return { x: pixelX, y: pixelY };
     }
     return null;
+  }
+
+  /** Pointer position in sprite units, unrounded and allowed to leave the artboard. */
+  public getSpritePointAtPointer(clientX: number, clientY: number, containerRect: DOMRect): { x: number; y: number } {
+    const origin = this.getArtboardOrigin(containerRect.width, containerRect.height);
+    return {
+      x: (clientX - containerRect.left - origin.x) / this.zoom,
+      y: (clientY - containerRect.top - origin.y) / this.zoom,
+    };
+  }
+
+  public setAnchorOverlay(overlay: AnchorOverlay | null): void {
+    if (JSON.stringify(overlay) === JSON.stringify(this.anchorOverlay)) return;
+    this.anchorOverlay = overlay;
+    this.notify();
+  }
+
+  private drawAnchorOverlay(ctx: CanvasRenderingContext2D, origin: { x: number; y: number }, { anchor, bounds }: AnchorOverlay): void {
+    ctx.save();
+    if (bounds) {
+      ctx.strokeStyle = '#7c3aed';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 4]);
+      ctx.strokeRect(origin.x + bounds.left * this.zoom, origin.y + bounds.top * this.zoom,
+        (bounds.right - bounds.left) * this.zoom, (bounds.bottom - bounds.top) * this.zoom);
+      ctx.setLineDash([]);
+    }
+    const x = origin.x + anchor.x * this.zoom;
+    const y = origin.y + anchor.y * this.zoom;
+    for (const [color, width] of [['#ffffff', 5], ['#dc2626', 2]] as const) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(x - 14, y);
+      ctx.lineTo(x + 14, y);
+      ctx.moveTo(x, y - 14);
+      ctx.lineTo(x, y + 14);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x, y, 6, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /** Joints and bones shown while a pose tool is active. */
+  public setRigOverlay(overlay: RigOverlay | null): void {
+    if (!overlay && !this.rigOverlay) return;
+    this.rigOverlay = overlay;
+    this.notify();
+  }
+
+  private drawRigOverlay(ctx: CanvasRenderingContext2D, origin: { x: number; y: number }, overlay: RigOverlay): void {
+    const at = (joint: { x: number; y: number }): [number, number] =>
+      [origin.x + joint.x * this.zoom, origin.y + joint.y * this.zoom];
+    const stroke = (width: number, style: string): void => {
+      ctx.lineWidth = width;
+      ctx.strokeStyle = style;
+      ctx.stroke();
+    };
+
+    ctx.save();
+    for (const joint of overlay.joints) {
+      const parent = overlay.joints.find((candidate) => candidate.id === joint.parentId);
+      if (!parent) continue;
+      ctx.beginPath();
+      ctx.moveTo(...at(parent));
+      ctx.lineTo(...at(joint));
+      // A light halo keeps bones readable over dark artwork as well as the white board.
+      stroke(3, 'rgba(255, 255, 255, 0.7)');
+      stroke(1, 'rgba(2, 132, 199, 0.8)');
+    }
+    for (const joint of overlay.joints) {
+      const active = joint.id === overlay.activeId;
+      ctx.beginPath();
+      ctx.arc(...at(joint), active ? 6 : 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = active ? '#f59e0b' : '#ffffff';
+      ctx.fill();
+      stroke(1.5, active ? '#78350f' : '#0284c7');
+    }
+    ctx.restore();
   }
 
   private refreshBuffers(): void {
@@ -494,6 +643,16 @@ class CanvasService {
       drawPivotGizmo(ctx, origin.x, origin.y, this.pivot.x, this.pivot.y, this.zoom, this.isSettingPivot);
     }
 
+    if (this.anchorOverlay) {
+      this.drawAnchorOverlay(ctx, origin, this.anchorOverlay);
+      return;
+    }
+
+    if (this.rigOverlay) {
+      this.drawRigOverlay(ctx, origin, this.rigOverlay);
+      return;
+    }
+
     // 6. Hover feedback: SHIFT highlights the layer cluster, CTRL a loose pixel,
     //    otherwise the paint cursor.
     if (!this.hoverPixel || modifiers.isDragging) {
@@ -527,6 +686,19 @@ class CanvasService {
     }
 
     const hoverColor = this.primaryColor === ERASER ? 'rgba(239, 68, 68, 0.5)' : this.primaryColor;
+    if (this.cursorShape) {
+      const { x, y } = this.hoverPixel;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(origin.x, origin.y, boardW, boardH);
+      ctx.clip();
+      ctx.fillStyle = hoverColor;
+      ctx.globalAlpha = 0.45;
+      for (const p of this.cursorShape) {
+        ctx.fillRect(origin.x + (x + p.x) * this.zoom, origin.y + (y + p.y) * this.zoom, this.zoom, this.zoom);
+      }
+      ctx.restore();
+    }
     drawPixelCursor(ctx, origin.x, origin.y, this.hoverPixel.x, this.hoverPixel.y, this.zoom, hoverColor);
   }
 }

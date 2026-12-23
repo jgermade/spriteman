@@ -7,10 +7,20 @@
 @import "./components/PixelPalette.css";
 @import "./components/HierarchyTree.css";
 @import "./components/InspectorPanel.css";
+@import "./components/RigPanel.css";
+@import "./components/AnchorPanel.css";
+@import "./components/BrushPanel.css";
 @import "./components/ProjectModal.css";
 @import "./components/Modal.css";
 @import "./components/TextModal.css";
 @import "./components/ExportModal.css";
+@import "./components/ImportModal.css";
+@import "./components/ShortcutsModal.css";
+@import "./components/ToolBars.css";
+@import "./components/QuickMenu.css";
+@import "./components/SizeSelect.css";
+@import "./components/SplitPanel.css";
+@import "./components/DuplicateModal.css";
 
 :root {
   --bg: #070a10;

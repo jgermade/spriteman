@@ -18,23 +18,24 @@ app:
   install: Install App
 
 canvas:
+  options: Tool options
   tools: Paint tools
   paint_group: Color and shapes
   shapes: Shapes
-  pencil: Pencil
-  fill: Fill contiguous area
+  pencil: Pencil (B)
+  fill: Fill contiguous area (G)
   picker: Eyedropper
   line: Line
   rectangle: Rectangle
   circle: Circle
   triangle: Triangle
-  selection: Rectangular selection
+  selection: Rectangular selection (M)
   replace: Replace color (click source color)
   filled: Filled shape
-  copy: Copy selection
-  cut: Cut selection
-  paste: Paste into selection
-  delete_selection: Delete selection
+  copy: Copy selection (Ctrl+C)
+  cut: Cut selection (Ctrl+X)
+  paste: Paste into selection (Ctrl+V)
+  delete_selection: Delete selection (Del)
   scope: Apply to
   active_layer: Active layer
   all_layers: All layers in frame
@@ -43,12 +44,32 @@ canvas:
   mirror_vertical: Mirror vertically into empty pixels
   reset: Reset view
   reset_title: Recenter view (double click)
-  hint: "Shift: layer • Ctrl: move • Space: pan • Ctrl+Wheel: zoom"
+  fit: "Zoom to drawing"
+  fit_title: "Closer to the drawing, or to the selection; again, the whole canvas (Z)"
   mode_controls: Canvas target and action
   layer_mode: Layer
-  layer_mode_title: "Target layer instead of pixel (Shift)"
+  layer_mode_title: "Target layer instead of pixel"
   move_mode: Move
-  move_mode_title: "Move instead of paint (Ctrl)"
+  move_mode_title: "Move instead of paint"
+
+brush:
+  title: Brush
+  round: Round brush
+  square: Square brush
+  clean: "Clean line: 1 px, no double corners or tremor"
+  dither: "Dither: alternating dots for shading"
+  size: Size
+  size_title: "Brush size ([ and ] keys)"
+  pressure: Pressure
+  pressure_density: Pressure
+  pressure_title: "With a pen tablet: the chosen size is the one reached at full pressure"
+
+anchor:
+  title: Anchor
+  tool: "Place the anchor: click the point it stands on"
+  feet: To feet
+  feet_title: "Place the anchor where the drawing of this frame stands"
+  trimmed: "This animation is exported at {size} px."
 
 timeline:
   play: Play
@@ -103,6 +124,23 @@ layers:
   move_up_title: "Move layer up (raise z-index)"
   move_down_title: "Move layer down (lower z-index)"
   delete_title: Delete layer
+  duplicate_title: "Duplicate layer (Ctrl J)"
+
+duplicate:
+  title: Duplicate layer
+  title_for: "Duplicate {name}"
+  preview_title: Drag the picture to place the copy
+  name: Name
+  dx: Move X
+  dy: Move Y
+  place: Place
+  behind: Behind
+  front: In front
+  darken: "Darker: {value}%"
+  darken_title: The new colours are added to the palette of the project
+  child: With the layer that hangs from it
+  children: "With the {count} layers that hang from it"
+  confirm: Duplicate
 
 inspector:
   title: Layer Inspector
@@ -113,6 +151,84 @@ inspector:
   world_translation: "World TX, TY:"
   matrix: "Transform Matrix:"
 
+rig:
+  title: Rig and pose
+  tools: Pose tools
+  frames: Frames
+  loop: Cycle
+  spread: Spread frames
+  spread_title: Set the frames apart to make room for in-betweens. Each one is held until the next
+  loop_title: Blend the last pose back into the first so the cycle does not jump
+  joint: "Joint: click where the sprite turns. It attaches to the sprite underneath (J)"
+  rotate: "Rotate: drag a sprite around its joint (R)"
+  reach: "Reach: drag a foot or hand and the limb bends by itself (H)"
+  move: "Move: drag a sprite and everything attached to it (V)"
+  symmetric: Symmetry
+  symmetric_title: "Posing a sprite also poses the one on the other side, mirrored. They are paired by name: arm_l and arm_r, arm_left and arm_right…"
+  mirror: Copy to other side
+  mirror_title: "Copies the mirrored pose of the whole limb to {name} and what hangs from it"
+  mirror_none: "This sprite has no pair. Give them names like arm_l and arm_r, or arm_left and arm_right"
+  parent: Attached to
+  no_parent: Nothing (independent sprite)
+  hint: "To animate this layer as a sprite, choose the joint tool and click the point where it turns. For a character start with the torso: the others attach to the sprite underneath."
+  angle: Angle
+  width: Width %
+  height: Height %
+  flip: Flip
+  flip_title: Face the other way from this frame on, with everything attached to the sprite
+  easing: Timing to the next key
+  easing_linear: Constant
+  easing_easeIn: Speed up
+  easing_easeOut: Slow down
+  easing_easeInOut: Smooth
+  easing_step: Hold
+  drawing: Drawing
+  drawing_prev: Previous drawing
+  drawing_next: Next drawing
+  drawing_add: New drawing
+  drawing_add_title: Duplicate the drawing of this sprite and use it from this frame on
+  inbetween: Fill in-betweens
+  inbetween_title: Create the shapes between this drawing and the next one
+  inbetween_all: Fill the whole clip
+  inbetween_all_title: Create the in-betweens of every change of drawing in this clip
+  inbetween_none: Needs a frame between two different drawings of this sprite
+  trail: Leave a trail
+  trail_title: "This sprite and whatever hangs from it leave their silhouette behind, on a layer of its own. Again from the same frame, it is redone"
+  trail_shape: Trail
+  trail_shape_title: "Silhouettes, for dashes and jumps; an arc, for whatever swings: a sword, a leg, or the tip of a tail, chosen instead of the whole tail"
+  trail_silhouettes: Silhouettes
+  trail_arc: Arc of the swing
+  trail_none: Needs a drawing on this frame and another frame after it
+  trail_count: Frames that leave it
+  trail_count_title: How many frames leave their silhouette, starting with this one
+  trail_length: Frames it lasts
+  trail_length_title: How many frames each silhouette takes to go away
+  trail_colors: "From the left colour, the newest, to the right one"
+  sway: Follow-through
+  sway_title: "The sprite trails behind the motion: hair, capes, scarves"
+  keep_size: Keep its size
+  keep_size_title: "It turns and flips with the sprite it hangs from, but is not narrowed or squashed with it: a head on a body that turns round"
+  keep_angle: Keep its angle
+  keep_angle_title: "It goes with the sprite it hangs from without turning with it: a foot that stays flat. Reach on it bends the two sprites above"
+  bend: Flip elbow or knee
+  bend_title: Change the side the limb bends towards when using Reach
+  keys: Pose keys
+  key: Key sprite
+  key_title: Add a key to the active sprite on this frame
+  key_all: Key pose
+  key_all_title: Add a key to every sprite on this frame
+  key_delete: Remove key
+  key_delete_title: Remove the key of the active sprite on this frame
+  key_marker: Pose key
+  copy: Copy pose
+  copy_title: Copy the pose of every sprite
+  paste: Paste pose
+  paste_title: Paste the copied pose on this frame
+  holds: Keep holds
+  holds_title: "When pasting swapped, hands and feet go to where the other one was: climbing, crawling, hanging. Without it, the angles are copied, which suits limbs that swing"
+  paste_swap: Paste swapped
+  paste_swap_title: "Paste the pose exchanging limbs paired by name (front/back, left/right…)"
+
 palette:
   title: Palette
   slot_primary_tag: L
@@ -120,16 +236,30 @@ palette:
   slot_dual_tag: "L|R"
   slot_primary_title: "Left color: click any swatch"
   slot_secondary_title: "Right color: right-click any swatch"
-  swap_title: "Swap colors [X] (or hold CMD/ALT)"
+  swap_title: "Swap colors [X]"
+  swatch_title: "• Left click: left color\n• Right click: right color"
+  hint: "Left click: color L • Right click: color R • [X]: swap"
+  add_title: "Add your own colors"
+  add: Add
+  add_help: "Type a code such as #aa272c, or paste several at once."
+  picker: "Choose color"
+  hex: "Color codes"
+  invalid: "There is no valid color. Use codes such as #aa272c."
+  remove: Remove
+  remove_title: "Remove the color from the palette; painted pixels stay the same"
   eraser_title: "Eraser — removes pixels\n• Left click: left color\n• Right click: right color"
 
 settings:
+  crop_title: "Reduce the canvas to {size}?"
+  crop_message: "Part of these will be left out: {names}. What is cropped is lost when saving; you can undo it before closing the project."
+  crop_confirm: Crop
   title: "Sprite & Speed Settings"
   canvas_size: "Canvas Size (px):"
   fps: "Animation Speed (FPS):"
   zoom: "Pixel Zoom:"
 
 welcome:
+  logo: Make the logo move
   tagline: "Pixel art animated sprite editor with skeletal hierarchy & WebAssembly engine"
   create_title: Create New Project
   create_hint: Starts with 1 frame
@@ -166,12 +296,18 @@ tabs:
   new_title: Create or open new project
 
 sizes:
+  custom: "Other size…"
+  custom_label: "Canvas size"
+  custom_help: "Width × height, from 4 to 256. One number for a square"
+  custom_title: "Canvas size"
+  custom_wrong: "That is not a size that can be used."
   16x16: "16 × 16 (Mini)"
   24x24: "24 × 24 (Tiny)"
   32x32: "32 × 32 (Classic)"
   48x48: "48 × 48 (Medium)"
   64x64: "64 × 64 (Standard)"
   128x128: "128 × 128 (Detailed)"
+  256x256: "256 × 256 (Large)"
 
 fps:
   6: 6 FPS (Retro slow)
@@ -185,6 +321,49 @@ storage:
   error_title: Save failed
   quota_exceeded: "Not enough storage left to save \"{name}\". Export the project to a file and free up space."
 
+split:
+  title: Move to another layer with the lasso (L)
+  blocked: This layer already has a joint. Separate the parts before placing joints.
+  target: Destination
+  new_layer: New layer
+  only_color: "Only the left color"
+  all_frames: On every frame
+  fill: Fill the gap left behind
+  fill_title: Paints over the gap with the nearest colors. Only when the destination is in front, or it would hide it
+
+import:
+  open: Import PNG
+  open_title: Import a picture, a sprite sheet or loose pieces as layers. You can also drop the files here
+  title: Import PNG
+  subtitle: Choose how the picture becomes layers.
+  mode_title: What it contains
+  mode_image: One picture
+  mode_image_hint: One layer per file
+  mode_frames: Frames
+  mode_frames_hint: One frame per file, one layer per animation
+  mode_sheet: Sprite sheet
+  mode_sheet_hint: One layer, one frame per cell
+  mode_pieces: Loose pieces
+  mode_pieces_hint: One layer per separate piece
+  columns: Columns
+  rows: Rows
+  size: Size
+  colors: Colors
+  colors_all: "All ({count})"
+  colors_limit: "Up to {count}"
+  background: Remove the background color
+  empty: There is nothing to import with these options.
+  summary_image: "Adds {layers} layer(s)."
+  summary_frames: "Adds {layers} layer(s) with {frames} frames."
+  summary_sheet: "Adds {layers} layer(s) with {frames} frames."
+  summary_pieces: "Adds {layers} layer(s), one per piece. Tiny ones go with the nearest."
+  summary_canvas: "The canvas grows to {size}."
+  summary_left: "A clip has up to 240 frames: the last {count} will be left out. Start on an earlier frame."
+  summary_cropped: The picture does not fit and its edges will be cut. Choose a smaller size.
+  confirm: Import
+  error_title: The picture could not be imported
+  error_message: Use PNG, WebP or GIF files of up to 16384 pixels per side.
+
 export:
   title: Export
   subtitle: Choose what to download and its format.
@@ -197,6 +376,12 @@ export:
   scope_project_hint: Layers, clips, and editable data
   format_title: Format
   svg_hint: Pixel-perfect vector
+  gif_hint: For sharing
+  gif_size: Size
+  gif_loop: Repeat forever
+  gif_transparent: Transparent background
+  gif_background: Background colour
+  png_hint: Sheets for games (.zip)
   ico_hint: Windows icon
   ani_hint: Windows animated cursor
   download: Download
@@ -208,5 +393,81 @@ export:
   summary_animation_svg: Exports the active animation as a self-contained continuously looping SVG.
   summary_animation_lottie: Exports the active animation as LottieFiles-compatible shapes.
   summary_animation_ani: Exports the active animation as a Windows ANI cursor with per-frame timing.
+  summary_animation_gif: Exports the active animation as a GIF, enlarged without blur and with its exact colours.
+  summary_animation_png: Exports the active animation as a trimmed PNG sheet, with its frame size and anchor in a JSON file.
+  summary_project_png: Exports one PNG sheet per animation, each trimmed to its own size, and a JSON file with sizes and anchors.
   summary_project_spritemotion: Exports the complete editable project in Spritemotion JSON format.
   save_failed: The project could not be saved.
+
+shortcuts:
+  duplicate: "Duplicate layer"
+  menu: "Colors and layers next to the pointer; hold it to pick several"
+  title: "Keyboard shortcuts"
+  draw: "Draw"
+  move: "Get around"
+  select: "Select"
+  pose: "Pose"
+  pencil: "Pencil"
+  eraser: "Eraser, and back to the color"
+  fill: "Fill"
+  shape: "Shape"
+  pick_color: "Color under the pointer"
+  swap: "Swap colors"
+  size: "Brush size"
+  frame: "Frame"
+  layer: "Layer"
+  pick_layer: "Layer under the pointer; again for the one below"
+  fit: "Closer to the drawing or the selection; again, the whole canvas"
+  play: "Play"
+  add_frame: "Add frame"
+  selection: "Selection"
+  select_all: "Select everything"
+  delete: "Delete the selection"
+  clipboard: "Copy, cut, paste"
+  lasso: "Lasso to another layer"
+  undo: "Undo"
+  joint: "Joint"
+  rotate: "Rotate"
+  reach: "Reach"
+  move_part: "Move"
+  held: "While held"
+  held_shapes: "Drawing a shape"
+  held_selection: "Selecting"
+  held_pose: "Posing"
+  pan: "Move the view"
+  zoom: "Zoom"
+  pick: "Pick a color"
+  move_layer: "Move the layer under the pointer"
+  brush: "Brush size, dragging"
+  line: "Straight line with the pencil"
+  regular: "Square, circle or even angle"
+  centre: "From the center"
+  relocate: "Move it before finishing"
+  add: "Add"
+  subtract: "Take away"
+  move_inside: "Move what is selected"
+  snap: "Steps of 15°, or one axis"
+  deselect: "Deselect"
+
+hints:
+  lasso: "Draw around what goes to another layer"
+  now_pan: "Drag to move the view"
+  now_zoom: "Click to zoom in, Alt to zoom out, or drag"
+  now_brush-size: "Drag sideways to change the brush size"
+  now_pick-color: "Click a color to pick it"
+  now_move-layer: "Drag to move the layer under the pointer"
+  now_line: "Straight line from the last point; Ctrl for even angles"
+  now_select-add: "Add to the selection"
+  now_select-subtract: "Take away from the selection"
+  pencil: "Shift: straight line • Ctrl+Alt: brush size"
+  selection: "Shift: add • Alt+Shift: take away • Ctrl: move it, or the layer"
+  line: "Shift: even angles • Ctrl: from the center"
+  shape: "Shift: regular • Ctrl: from the center • Space: move it"
+  rotate: "Shift: steps of 15°"
+  move: "Shift: one axis"
+  common: "Alt: color • Ctrl: layer • Space: pan • W: menu • Z: zoom • ?: help"
+
+quick:
+  title: "Colors and layers"
+  colors: "Colors"
+  layers: "Layers"

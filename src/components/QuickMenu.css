@@ -1,0 +1,63 @@
+    /* Colours and layers around the pointer. */
+    .quick-menu {
+      position: fixed;
+      z-index: 60;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .quick-colors, .quick-layers {
+      position: absolute;
+      pointer-events: auto;
+      box-sizing: border-box;
+      padding: 8px;
+      overflow-y: auto;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      scrollbar-width: thin;
+      scrollbar-color: #223247 transparent;
+    }
+
+    .quick-colors { display: grid; grid-template-columns: repeat(auto-fill, var(--cell)); align-content: start; }
+
+    .quick-color {
+      width: calc(var(--cell) - 4px);
+      height: calc(var(--cell) - 4px);
+      margin: 2px;
+      padding: 0;
+      border: 1px solid rgba(148, 163, 184, 0.5);
+      border-radius: 5px;
+      cursor: pointer;
+    }
+
+    .quick-color.is-eraser { background: #fff linear-gradient(135deg, transparent 44%, #ef4444 44%, #ef4444 56%, transparent 56%); }
+
+    .quick-color.is-secondary { outline: 2px dashed #f472b6; outline-offset: -1px; }
+
+    .quick-color.is-primary, .quick-color:hover { outline: 2px solid var(--accent); outline-offset: 0; }
+
+    .quick-layer {
+      display: block;
+      width: 100%;
+      height: var(--cell);
+      padding: 0 0.6rem;
+      overflow: hidden;
+      border: 0;
+      border-radius: 6px;
+      background: none;
+      color: var(--text);
+      font: inherit;
+      font-size: 0.8rem;
+      text-align: left;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .quick-layer:hover { background: var(--panel-alt); }
+
+    .quick-layer.is-active { background: rgba(56, 189, 248, 0.16); color: var(--accent); }
+
+    .quick-color:focus-visible, .quick-layer:focus-visible { outline: 2px solid var(--accent) !important; outline-offset: 1px; }

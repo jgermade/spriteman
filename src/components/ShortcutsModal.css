@@ -1,0 +1,33 @@
+.app-dialog:has(.shortcut-groups) {
+  width: min(920px, 94vw);
+  max-width: none;
+}
+
+.shortcut-groups {
+  columns: 3 230px;
+  column-gap: 1.5rem;
+}
+
+.shortcut-groups section {
+  break-inside: avoid;
+  margin-bottom: 1rem;
+}
+
+.shortcut-groups h3 {
+  margin: 0 0 0.4rem;
+  font-size: 0.8rem;
+}
+
+.shortcut-groups p {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin: 0.3rem 0;
+  font-size: 0.78rem;
+}
+
+.shortcut-groups kbd {
+  flex: 0 0 5.2rem;
+  color: #38bdf8;
+  font-family: 'JetBrains Mono', monospace;
+}

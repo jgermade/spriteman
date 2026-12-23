@@ -1,0 +1,136 @@
+<script :setup="{
+  t,
+  view,
+  layers,
+  selectedLayerId,
+  totalFrames,
+  canPaste,
+  onSetParent,
+  onSetPose,
+  onSetOptions,
+  onKeyAll,
+  onDeleteKey,
+  onCopyPose,
+  onPastePose,
+  onInbetween,
+  onInbetweenAll,
+  onSpread,
+  onSetFrames,
+  onSetLoop,
+  onSetSymmetric,
+  onMirror,
+  trailNewest,
+  trailOldest,
+  onTrail
+}" type="text/typescript">
+  const _d = (module: any) => module?.default ?? module;
+  const Icon = _d(await import('./Icon.html'));
+
+  const { trailColors } = await import('../helpers/trail.helper');
+  // Left and right colours; with the eraser on one side, the other is used throughout.
+  let trailCount = 3;
+  let trailLength = 3;
+  let trailArc = false;
+  let keepHolds = false;
+  $: trailEnds = [trailNewest, trailOldest].filter((color: any) => color && color !== '__eraser__');
+  $: trailSwatches = trailEnds.length ? trailColors(trailEnds[0], trailEnds[trailEnds.length - 1], trailArc ? Math.max(3, trailLength) : trailLength) : [];
+  const whole = (value: string) => Math.max(1, Math.min(24, parseInt(value, 10) || 1));
+
+  $: rigged = !!view?.rigged;
+  $: pose = view?.pose || { rotation: 0, x: 0, y: 0, scale_x: 1, scale_y: 1, drawing: 0 };
+  $: parentOptions = (layers || []).filter((layer: any) => layer && layer.id !== selectedLayerId);
+
+  const tidy = (value: number) => String(Math.round((value || 0) * 100) / 100);
+
+  const commitPercent = (e: Event, field: string) => {
+    const value = parseFloat((e.target as HTMLInputElement).value);
+    if (Number.isFinite(value)) onSetPose?.({ [field]: value / 100 });
+  };
+</script>
+
+<section class="rig-panel" :aria-label="t('rig.title')">
+  <div class="rig-row rig-clip-row">
+    <label class="rig-field">{{ t('rig.frames') }}
+      <input type="number" min="1" max="240" data-rig="frames" :value="String(totalFrames || 1)"
+        @change="onSetFrames?.(parseInt($event.target.value, 10))" />
+    </label>
+    <label class="paint-option" :title="t('rig.loop_title')"><input type="checkbox" data-rig="loop" :checked="!!view?.loop"
+        @change="onSetLoop?.($event.target.checked)" />{{ t('rig.loop') }}</label>
+  </div>
+  <div class="rig-row" role="group" :aria-label="t('rig.spread')" :title="t('rig.spread_title')">
+    <span class="rig-label">{{ t('rig.spread') }}</span>
+    <button :each="step in [2, 3, 4]" :key="step" type="button" class="rig-button" :data-rig="`spread-${step}`"
+      :disabled="(totalFrames || 1) < 2 || totalFrames * step > 240" @click="onSpread?.(step)">×{{ step }}</button>
+  </div>
+
+  <div class="rig-row rig-clip-row">
+    <label class="paint-option" :title="t('rig.symmetric_title')"><input type="checkbox" data-rig="symmetric" :checked="!!view?.symmetric"
+        @change="onSetSymmetric?.($event.target.checked)" />{{ t('rig.symmetric') }}</label>
+    <button type="button" class="rig-button" data-rig="mirror" :disabled="!view?.opposite"
+      :title="view?.opposite ? t('rig.mirror_title', { name: view.opposite }) : t('rig.mirror_none')" @click="onMirror?.()">{{ t('rig.mirror') }}</button>
+  </div>
+
+  <label class="rig-field">{{ t('rig.parent') }}
+    <select data-rig="parent" @change="onSetParent?.($event.target.value || null)">
+      <option value="" :selected="!view?.parentId">{{ t('rig.no_parent') }}</option>
+      <option :each="layer in parentOptions" :key="layer.id" :value="layer.id" :selected="layer.id === view?.parentId">{{ layer.name }}</option>
+    </select>
+  </label>
+
+  <p :if="!rigged" class="rig-hint">{{ t('rig.hint') }}</p>
+
+  <div :if="rigged" class="rig-pose">
+    <div class="rig-grid">
+      <label class="rig-field">{{ t('rig.width') }}<input type="number" step="5" data-rig="scale_x" :value="tidy(pose.scale_x * 100)" @change="commitPercent($event, 'scale_x')" /></label>
+      <label class="rig-field">{{ t('rig.height') }}<input type="number" step="5" data-rig="scale_y" :value="tidy(pose.scale_y * 100)" @change="commitPercent($event, 'scale_y')" /></label>
+      <button type="button" class="rig-button" data-rig="flip" :title="t('rig.flip_title')" @click="onSetPose?.({ scale_x: -pose.scale_x })">{{ t('rig.flip') }}</button>
+    </div>
+
+    <label class="rig-field">{{ t('rig.easing') }}
+      <select data-rig="easing" @change="onSetPose?.({ easing: $event.target.value })">
+        <option :each="name in ['linear', 'easeIn', 'easeOut', 'easeInOut', 'step']" :key="name" :value="name" :selected="name === view?.easing">{{ t(`rig.easing_${name}`) }}</option>
+      </select>
+    </label>
+
+    <button type="button" class="rig-button" data-rig="inbetween" :title="view?.canInbetween ? t('rig.inbetween_title') : t('rig.inbetween_none')"
+      :disabled="!view?.canInbetween" @click="onInbetween?.()">{{ t('rig.inbetween') }}</button>
+    <button type="button" class="rig-button" data-rig="inbetween-all" :title="view?.canInbetweenAll ? t('rig.inbetween_all_title') : t('rig.inbetween_none')"
+      :disabled="!view?.canInbetweenAll" @click="onInbetweenAll?.()">{{ t('rig.inbetween_all') }}</button>
+
+    <label class="rig-field" :title="t('rig.sway_title')">{{ t('rig.sway') }}
+      <input type="range" min="0" max="100" step="5" data-rig="sway" :value="String(Math.round((view?.sway || 0) * 100))"
+        @change="onSetOptions?.({ sway: parseInt($event.target.value, 10) / 100 })" />
+    </label>
+    <label class="paint-option" :title="t('rig.keep_size_title')"><input type="checkbox" data-rig="keep-size" :checked="!!view?.keepSize"
+        :disabled="!view?.parentId" @change="onSetOptions?.({ keepSize: $event.target.checked })" />{{ t('rig.keep_size') }}</label>
+    <label class="paint-option" :title="t('rig.keep_angle_title')"><input type="checkbox" data-rig="keep-angle" :checked="!!view?.keepAngle"
+        :disabled="!view?.parentId" @change="onSetOptions?.({ keepAngle: $event.target.checked })" />{{ t('rig.keep_angle') }}</label>
+    <button type="button" class="rig-button" data-rig="bend" :title="t('rig.bend_title')" @click="onSetOptions?.({ bend: view?.bend === -1 ? 1 : -1 })">{{ t('rig.bend') }}</button>
+  </div>
+
+  <div class="rig-trail" role="group" :aria-label="t('rig.trail')">
+    <label class="rig-field rig-trail-shape" :title="t('rig.trail_shape_title')">{{ t('rig.trail_shape') }}
+      <select data-rig="trail-shape" @change="trailArc = $event.target.value === 'arc'">
+        <option value="silhouettes" :selected="!trailArc">{{ t('rig.trail_silhouettes') }}</option>
+        <option value="arc" :selected="trailArc">{{ t('rig.trail_arc') }}</option>
+      </select></label>
+    <label class="rig-field" :title="t('rig.trail_count_title')">{{ t('rig.trail_count') }}
+      <input type="number" min="1" max="24" data-rig="trail-count" :value="String(trailCount)" @change="trailCount = whole($event.target.value)" /></label>
+    <label class="rig-field" :title="t('rig.trail_length_title')">{{ t('rig.trail_length') }}
+      <input type="number" min="1" max="24" data-rig="trail-length" :value="String(trailLength)" @change="trailLength = whole($event.target.value)" /></label>
+    <span class="rig-trail-colors" :title="t('rig.trail_colors')"><i :each="(color, i) in trailSwatches" :key="i" :style="`background-color: ${color}`"></i></span>
+    <button type="button" class="rig-button" data-rig="trail" :title="view?.canTrail ? t('rig.trail_title') : t('rig.trail_none')"
+      :disabled="!view?.canTrail || !trailSwatches.length || (trailArc && !rigged)" @click="onTrail?.(trailCount, trailSwatches, trailArc ? trailLength : 0)">{{ t('rig.trail') }}</button>
+  </div>
+
+  <div class="rig-row rig-keys" role="group" :aria-label="t('rig.keys')">
+    <button type="button" class="rig-button" data-rig="key" :title="t('rig.key_title')" :disabled="!rigged || view?.hasKey" @click="onSetPose?.({})">{{ t('rig.key') }}</button>
+    <button type="button" class="rig-button" data-rig="key-all" :title="t('rig.key_all_title')" @click="onKeyAll?.()">{{ t('rig.key_all') }}</button>
+    <button type="button" class="rig-button" data-rig="key-delete" :title="t('rig.key_delete_title')" :disabled="!view?.hasKey" @click="onDeleteKey?.()">{{ t('rig.key_delete') }}</button>
+    <button type="button" class="rig-button" data-rig="copy" :title="t('rig.copy_title')" @click="onCopyPose?.()">{{ t('rig.copy') }}</button>
+    <button type="button" class="rig-button" data-rig="paste" :title="t('rig.paste_title')" :disabled="!canPaste" @click="onPastePose?.(false)">{{ t('rig.paste') }}</button>
+    <button type="button" class="rig-button" data-rig="paste-swap" :title="t('rig.paste_swap_title')" :disabled="!canPaste" @click="onPastePose?.(true, keepHolds)">{{ t('rig.paste_swap') }}</button>
+    <label class="paint-option" :title="t('rig.holds_title')"><input type="checkbox" data-rig="holds" :checked="keepHolds"
+        @change="keepHolds = $event.target.checked" />{{ t('rig.holds') }}</label>
+  </div>
+</section>

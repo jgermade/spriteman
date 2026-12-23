@@ -18,23 +18,24 @@ app:
   install: Instalar app
 
 canvas:
+  options: Opciones de la herramienta
   tools: Herramientas de pintura
   paint_group: Color y formas
   shapes: Formas
-  pencil: Lápiz
-  fill: Rellenar área contigua
+  pencil: Lápiz (B)
+  fill: Rellenar área contigua (G)
   picker: Cuentagotas
   line: Línea
   rectangle: Rectángulo
   circle: Círculo
   triangle: Triángulo
-  selection: Selección rectangular
+  selection: Selección rectangular (M)
   replace: Sustituir color (clic en el color de origen)
   filled: Forma rellena
-  copy: Copiar selección
-  cut: Cortar selección
-  paste: Pegar en la selección
-  delete_selection: Borrar selección
+  copy: Copiar selección (Ctrl+C)
+  cut: Cortar selección (Ctrl+X)
+  paste: Pegar en la selección (Ctrl+V)
+  delete_selection: Borrar selección (Del)
   scope: Aplicar a
   active_layer: Capa activa
   all_layers: Todas las capas del cuadro
@@ -43,12 +44,32 @@ canvas:
   mirror_vertical: Reflejar verticalmente en zonas vacías
   reset: Centrar vista
   reset_title: Recentrar la vista (doble clic)
-  hint: "Shift: capa • Ctrl: mover • Espacio: desplazar • Ctrl+Rueda: zoom"
+  fit: "Ir al dibujo"
+  fit_title: "Acerca al dibujo, o a la selección; otra vez, todo el lienzo (Z)"
   mode_controls: Objetivo y acción del canvas
   layer_mode: Capa
-  layer_mode_title: "Capa en vez de píxel (Shift)"
+  layer_mode_title: "Capa en vez de píxel"
   move_mode: Mover
-  move_mode_title: "Mover en vez de pintar (Ctrl)"
+  move_mode_title: "Mover en vez de pintar"
+
+brush:
+  title: Pincel
+  round: Pincel redondo
+  square: Pincel cuadrado
+  clean: "Línea limpia: 1 px, sin esquinas dobles ni temblor"
+  dither: "Tramado: puntos alternos para sombrear"
+  size: Tamaño
+  size_title: "Tamaño del pincel (teclas [ y ])"
+  pressure: Presión
+  pressure_density: Presión
+  pressure_title: "Con una tableta: el tamaño elegido es el que se alcanza apretando del todo"
+
+anchor:
+  title: Ancla
+  tool: "Colocar el ancla: clic en el punto de apoyo"
+  feet: A los pies
+  feet_title: "Colocar el ancla donde pisa el dibujo de este cuadro"
+  trimmed: "Esta animación se exporta a {size} px."
 
 timeline:
   play: Reproducir
@@ -103,6 +124,23 @@ layers:
   move_up_title: "Subir la capa (aumentar z-index)"
   move_down_title: "Bajar la capa (reducir z-index)"
   delete_title: Borrar capa
+  duplicate_title: "Duplicar capa (Ctrl J)"
+
+duplicate:
+  title: Duplicar capa
+  title_for: "Duplicar {name}"
+  preview_title: Arrastra la imagen para colocar la copia
+  name: Nombre
+  dx: Mover X
+  dy: Mover Y
+  place: Lugar
+  behind: Detrás
+  front: Delante
+  darken: "Más oscuro: {value} %"
+  darken_title: Los colores nuevos se añaden a la paleta del proyecto
+  child: Con la capa que cuelga de ella
+  children: "Con las {count} capas que cuelgan de ella"
+  confirm: Duplicar
 
 inspector:
   title: Inspector de capa
@@ -113,6 +151,84 @@ inspector:
   world_translation: "TX, TY en mundo:"
   matrix: "Matriz de transformación:"
 
+rig:
+  title: Montaje y pose
+  tools: Herramientas de pose
+  frames: Fotogramas
+  loop: Ciclo
+  spread: Separar fotogramas
+  spread_title: Separa los fotogramas para dejar hueco a los intermedios. Cada uno se mantiene hasta el siguiente
+  loop_title: Enlaza la última pose con la primera para que el ciclo no salte
+  joint: "Articulación: clic donde gira el sprite. Se une al sprite que haya debajo (J)"
+  rotate: "Rotar: arrastra un sprite alrededor de su articulación (R)"
+  reach: "Alcanzar: arrastra un pie o una mano y la extremidad se dobla sola (H)"
+  move: "Mover: arrastra un sprite y todo lo que cuelga de él (V)"
+  symmetric: Simetría
+  symmetric_title: "Al posar un sprite se posa también el del otro lado, en espejo. Se emparejan por nombre: brazo_izq y brazo_der, arm_l y arm_r…"
+  mirror: Copiar al otro lado
+  mirror_title: "Copia en espejo la pose de toda la extremidad a {name} y lo que cuelga de ella"
+  mirror_none: "Este sprite no tiene pareja. Ponles nombres como brazo_izq y brazo_der, o arm_l y arm_r"
+  parent: Unido a
+  no_parent: Nada (sprite independiente)
+  hint: "Para animar esta capa como sprite, elige la herramienta de articulación y haz clic en el punto donde gira. En un personaje empieza por el torso: los demás se unen al sprite que tengan debajo."
+  angle: Ángulo
+  width: Ancho %
+  height: Alto %
+  flip: Voltear
+  flip_title: Mira hacia el otro lado desde este fotograma, junto con todo lo que cuelga del sprite
+  easing: Ritmo hasta la siguiente clave
+  easing_linear: Constante
+  easing_easeIn: Acelera
+  easing_easeOut: Frena
+  easing_easeInOut: Suave
+  easing_step: Salto seco
+  drawing: Dibujo
+  drawing_prev: Dibujo anterior
+  drawing_next: Dibujo siguiente
+  drawing_add: Nuevo dibujo
+  drawing_add_title: Duplica el dibujo del sprite y lo usa desde este fotograma
+  inbetween: Generar intermedios
+  inbetween_title: Crea las formas entre este dibujo y el siguiente
+  inbetween_all: Generar en toda la animación
+  inbetween_all_title: Crea los intermedios de todos los cambios de dibujo de esta animación
+  inbetween_none: Necesita un fotograma entre dos dibujos distintos del sprite
+  trail: Dejar estela
+  trail_title: "El sprite y lo que cuelga de él dejan atrás su silueta, en una capa propia. Si lo repites desde el mismo fotograma, se rehace"
+  trail_shape: Estela
+  trail_shape_title: "Siluetas, para carreras y saltos; arco, para lo que oscila: una espada, una pierna o la punta de una cola, elegida en vez de la cola entera"
+  trail_silhouettes: Siluetas
+  trail_arc: Arco del movimiento
+  trail_none: Necesita un dibujo en este fotograma y otro fotograma después
+  trail_count: Fotogramas que la dejan
+  trail_count_title: "Cuántos fotogramas dejan su silueta, empezando por este"
+  trail_length: Fotogramas que dura
+  trail_length_title: Cuántos fotogramas tarda en irse cada silueta
+  trail_colors: "Del color izquierdo, el más reciente, al derecho"
+  sway: Inercia
+  sway_title: "El sprite se arrastra tras el movimiento: pelo, capas, bufandas"
+  keep_size: Mantener su tamaño
+  keep_size_title: "Gira y se voltea con el sprite del que cuelga, pero no se estrecha ni se aplasta con él: una cabeza en un cuerpo que se da la vuelta"
+  keep_angle: Mantener su ángulo
+  keep_angle_title: "Va con el sprite del que cuelga sin girar con él: un pie que sigue plano. Al alcanzar con él se doblan los dos sprites de encima"
+  bend: Invertir codo o rodilla
+  bend_title: Cambia el lado hacia el que se dobla la extremidad al usar Alcanzar
+  keys: Claves de pose
+  key: Fijar sprite
+  key_title: Pone una clave en el sprite activo en este fotograma
+  key_all: Fijar pose
+  key_all_title: Pone una clave en todos los sprites en este fotograma
+  key_delete: Quitar clave
+  key_delete_title: Quita la clave del sprite activo en este fotograma
+  key_marker: Clave de pose
+  copy: Copiar pose
+  copy_title: Copia la pose de todos los sprites
+  paste: Pegar pose
+  paste_title: Pega la pose copiada en este fotograma
+  holds: Mantener apoyos
+  holds_title: "Al pegar alternada, cada mano o pie va a donde estaba el otro: para escalar, gatear o colgarse. Sin marcar se copian los ángulos, mejor para lo que se balancea"
+  paste_swap: Pegar alternada
+  paste_swap_title: "Pega la pose intercambiando las extremidades emparejadas por nombre (front/back, izq/der…)"
+
 palette:
   title: Paleta
   slot_primary_tag: I
@@ -120,16 +236,30 @@ palette:
   slot_dual_tag: "I|D"
   slot_primary_title: "Color izquierdo: clic en cualquier muestra"
   slot_secondary_title: "Color derecho: clic derecho en cualquier muestra"
-  swap_title: "Intercambiar colores [X] (o mantener CMD/ALT)"
+  swap_title: "Intercambiar colores [X]"
+  swatch_title: "• Clic izquierdo: color izquierdo\n• Clic derecho: color derecho"
+  hint: "Clic izq.: color I • Clic der.: color D • [X]: intercambiar"
+  add_title: "Añadir colores propios"
+  add: Añadir
+  add_help: "Escribe un código como #aa272c o pega varios a la vez."
+  picker: "Elegir color"
+  hex: "Códigos de color"
+  invalid: "No hay ningún color válido. Usa códigos como #aa272c."
+  remove: Quitar
+  remove_title: "Quitar el color de la paleta; lo ya pintado no cambia"
   eraser_title: "Borrador — borra píxeles\n• Clic izquierdo: color izquierdo\n• Clic derecho: color derecho"
 
 settings:
+  crop_title: "¿Reducir el lienzo a {size}?"
+  crop_message: "Quedará fuera parte de: {names}. Lo recortado se pierde al guardar; puedes deshacerlo antes de cerrar el proyecto."
+  crop_confirm: Recortar
   title: Ajustes de sprite y velocidad
   canvas_size: "Tamaño del lienzo (px):"
   fps: "Velocidad de animación (FPS):"
   zoom: "Zoom de píxel:"
 
 welcome:
+  logo: Hacer que el logo se mueva
   tagline: "Editor de sprites animados en pixel art, con jerarquía de capas y motor WebAssembly"
   create_title: Crear proyecto nuevo
   create_hint: Empieza con 1 fotograma
@@ -166,12 +296,18 @@ tabs:
   new_title: Crear o abrir un proyecto
 
 sizes:
+  custom: "Otro tamaño…"
+  custom_label: "Tamaño del lienzo"
+  custom_help: "Ancho × alto, de 4 a 256. Un solo número si es cuadrado"
+  custom_title: "Tamaño del lienzo"
+  custom_wrong: "Ese tamaño no se puede usar."
   16x16: "16 × 16 (Mini)"
   24x24: "24 × 24 (Diminuto)"
   32x32: "32 × 32 (Clásico)"
   48x48: "48 × 48 (Medio)"
   64x64: "64 × 64 (Estándar)"
   128x128: "128 × 128 (Detallado)"
+  256x256: "256 × 256 (Grande)"
 
 fps:
   6: 6 FPS (retro lento)
@@ -185,6 +321,49 @@ storage:
   error_title: No se pudo guardar
   quota_exceeded: "No queda espacio para guardar «{name}». Exporta el proyecto a un fichero y libera espacio."
 
+split:
+  title: Mover a otra capa con el lazo (L)
+  blocked: Esta capa ya tiene articulación. Separa las partes antes de poner las articulaciones.
+  target: Destino
+  new_layer: Nueva capa
+  only_color: "Solo el color izquierdo"
+  all_frames: En todos los fotogramas
+  fill: Rellenar el hueco que deja
+  fill_title: Pinta el hueco con los colores más cercanos. Solo si el destino está delante, porque si no lo taparía
+
+import:
+  open: Importar PNG
+  open_title: Importa una imagen, una hoja de sprites o piezas sueltas como capas. También puedes soltar aquí los archivos
+  title: Importar PNG
+  subtitle: Elige cómo se convierte la imagen en capas.
+  mode_title: Qué contiene
+  mode_image: Una imagen
+  mode_image_hint: Una capa por archivo
+  mode_frames: Fotogramas
+  mode_frames_hint: Un fotograma por archivo, una capa por animación
+  mode_sheet: Hoja de sprites
+  mode_sheet_hint: Una capa, un fotograma por celda
+  mode_pieces: Piezas sueltas
+  mode_pieces_hint: Una capa por pieza separada
+  columns: Columnas
+  rows: Filas
+  size: Tamaño
+  colors: Colores
+  colors_all: "Todos ({count})"
+  colors_limit: "Hasta {count}"
+  background: Quitar el color de fondo
+  empty: Con estas opciones no hay nada que importar.
+  summary_image: "Añade {layers} capa(s)."
+  summary_frames: "Añade {layers} capa(s) con {frames} fotogramas."
+  summary_sheet: "Añade {layers} capa(s) con {frames} fotogramas."
+  summary_pieces: "Añade {layers} capa(s), una por pieza. Las diminutas van con la más cercana."
+  summary_canvas: "El lienzo crece a {size}."
+  summary_left: "Una animación tiene como mucho 240 cuadros: los últimos {count} se quedarán fuera. Empieza en un cuadro anterior."
+  summary_cropped: La imagen no cabe y se cortarán los bordes. Elige un tamaño menor.
+  confirm: Importar
+  error_title: No se ha podido importar la imagen
+  error_message: Usa archivos PNG, WebP o GIF de hasta 16384 píxeles por lado.
+
 export:
   title: Exportar
   subtitle: Elige qué contenido descargar y su formato.
@@ -197,6 +376,12 @@ export:
   scope_project_hint: Capas, clips y datos editables
   format_title: Formato
   svg_hint: Vector pixel-perfect
+  gif_hint: Para compartir
+  gif_size: Tamaño
+  gif_loop: Repetir siempre
+  gif_transparent: Fondo transparente
+  gif_background: Color de fondo
+  png_hint: Hojas para juegos (.zip)
   ico_hint: Icono de Windows
   ani_hint: Cursor animado de Windows
   download: Descargar
@@ -208,5 +393,81 @@ export:
   summary_animation_svg: Exporta la animación activa como SVG autónomo con loop continuo.
   summary_animation_lottie: Exporta la animación activa como shapes compatibles con LottieFiles.
   summary_animation_ani: Exporta la animación activa como cursor ANI de Windows con timing por frame.
+  summary_animation_gif: Exporta la animación activa como GIF, ampliada sin perder nitidez y con sus colores exactos.
+  summary_animation_png: Exporta la animación activa como hoja PNG recortada, con su tamaño de cuadro y su ancla en un JSON.
+  summary_project_png: Exporta una hoja PNG por animación, cada una recortada a su tamaño, y un JSON con tamaños y anclas.
   summary_project_spritemotion: Exporta el proyecto editable completo en el formato JSON de Spritemotion.
   save_failed: No se ha podido guardar el proyecto.
+
+shortcuts:
+  duplicate: "Duplicar capa"
+  menu: "Colores y capas junto al puntero; mantenida, para elegir varios"
+  title: "Atajos de teclado"
+  draw: "Dibujar"
+  move: "Moverse"
+  select: "Seleccionar"
+  pose: "Posar"
+  pencil: "Lápiz"
+  eraser: "Goma, y vuelta al color"
+  fill: "Rellenar"
+  shape: "Forma"
+  pick_color: "Color bajo el puntero"
+  swap: "Intercambiar colores"
+  size: "Tamaño del pincel"
+  frame: "Fotograma"
+  layer: "Capa"
+  pick_layer: "Capa bajo el puntero; otra vez, la de debajo"
+  fit: "Acercar al dibujo o a la selección; otra vez, todo el lienzo"
+  play: "Reproducir"
+  add_frame: "Añadir fotograma"
+  selection: "Selección"
+  select_all: "Seleccionar todo"
+  delete: "Borrar la selección"
+  clipboard: "Copiar, cortar, pegar"
+  lasso: "Lazo a otra capa"
+  undo: "Deshacer"
+  joint: "Articulación"
+  rotate: "Rotar"
+  reach: "Alcanzar"
+  move_part: "Mover"
+  held: "Mientras se mantiene"
+  held_shapes: "Al dibujar una forma"
+  held_selection: "Al seleccionar"
+  held_pose: "Al posar"
+  pan: "Mover la vista"
+  zoom: "Zoom"
+  pick: "Coger un color"
+  move_layer: "Mover la capa bajo el puntero"
+  brush: "Tamaño del pincel, arrastrando"
+  line: "Línea recta con el lápiz"
+  regular: "Cuadrado, círculo o ángulo regular"
+  centre: "Desde el centro"
+  relocate: "Moverla antes de terminar"
+  add: "Sumar"
+  subtract: "Restar"
+  move_inside: "Mover lo seleccionado"
+  snap: "Pasos de 15°, o un solo eje"
+  deselect: "Quitar la selección"
+
+hints:
+  lasso: "Rodea lo que pasa a otra capa"
+  now_pan: "Arrastra para mover la vista"
+  now_zoom: "Clic para acercar, Alt para alejar, o arrastra"
+  now_brush-size: "Arrastra a los lados para cambiar el tamaño del pincel"
+  now_pick-color: "Clic en un color para cogerlo"
+  now_move-layer: "Arrastra para mover la capa bajo el puntero"
+  now_line: "Línea recta desde el último punto; Ctrl para ángulos regulares"
+  now_select-add: "Sumar a la selección"
+  now_select-subtract: "Restar de la selección"
+  pencil: "Shift: línea recta • Ctrl+Alt: tamaño"
+  selection: "Shift: sumar • Alt+Shift: restar • Ctrl: moverla, o la capa"
+  line: "Shift: ángulos regulares • Ctrl: desde el centro"
+  shape: "Shift: regular • Ctrl: desde el centro • Espacio: moverla"
+  rotate: "Shift: pasos de 15°"
+  move: "Shift: un solo eje"
+  common: "Alt: color • Ctrl: capa • Espacio: desplazar • W: menú • Z: zoom • ?: ayuda"
+
+quick:
+  title: "Colores y capas"
+  colors: "Colores"
+  layers: "Capas"

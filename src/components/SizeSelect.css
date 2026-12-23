@@ -1,0 +1,5 @@
+    .size-select { display: grid; gap: 0.4rem; }
+
+    .size-select [aria-invalid='true'] { border-color: #ef4444; }
+
+    .size-help { font-size: 0.72rem; color: var(--text-muted); }

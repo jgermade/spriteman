@@ -12,6 +12,7 @@
   animations,
   activeAnimationId,
   layerGroups,
+  poseKeys,
   activeGroup,
   isPivotMode,
   canUndo,
@@ -38,6 +39,7 @@
 }" type="text/typescript">
   const _d = (module: any) => module?.default ?? module;
   const Icon = _d(await import('./Icon.html'));
+  const { $toRaw } = await import('jq79');
 
   let draggingIndex: number | null = null;
   let isDraggingNew = false;
@@ -60,7 +62,8 @@
     const cached = thumbCache.get(key);
     if (cached !== undefined) return cached;
 
-    const pixels = (pixelsMap && pixelsMap[i]) || {};
+    // Plain object: reading thousands of pixels through a reactive proxy is slow.
+    const pixels = $toRaw(pixelsMap?.[i]) || {};
     const keys = Object.keys(pixels);
 
     if (!thumbCanvas) {
@@ -125,6 +128,7 @@
 
   // Build reactive reel items
   const canLinkBetween = (startIndex: number): boolean =>
+    !poseKeys?.rigged &&
     startIndex >= 0 &&
     startIndex < maxFrames - 1 &&
     !currentGroupList.some((group: any) =>
@@ -145,6 +149,8 @@
       isGroupEnd,
       isIntermediate,
       referenceCount,
+      hasPoseKey: !!poseKeys?.any?.includes(i),
+      hasActivePoseKey: !!poseKeys?.active?.includes(i),
       canLinkBefore: canLinkBetween(i - 1),
       canLinkAfter: canLinkBetween(i),
       thumb: getThumbnail(i, framePixels, spriteWidth, spriteHeight, (frameRevisions || [])[i] || 0, frameEpoch),
@@ -551,6 +557,7 @@
         <span class="cell-num">{{ item.cell.index + 1 }}</span>
         <span :if="item.cell.referenceCount > 0" class="cell-pivot-dot" :title="t('timeline.references_title', { count: item.cell.referenceCount })"><Icon name="map-pin" :size="11" /></span>
         <img class="cell-thumb-canvas" :src="item.cell.thumb" width="44" height="44" alt="Thumb" />
+        <span :if="item.cell.hasPoseKey" class="cell-pose-key" :class="{ 'is-active-part': item.cell.hasActivePoseKey }" :title="t('rig.key_marker')"></span>
       </button>
       <button :if="item.type === 'single' && item.cell.canLinkBefore" type="button"
         class="frame-link-button frame-link-before"
