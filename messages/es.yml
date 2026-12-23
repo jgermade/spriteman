@@ -357,6 +357,7 @@ export:
   save_failed: No se ha podido guardar el proyecto.
 
 shortcuts:
+  menu: "Colores y capas junto al puntero; mantenida, para elegir varios"
   title: "Atajos de teclado"
   draw: "Dibujar"
   move: "Moverse"
@@ -419,4 +420,9 @@ hints:
   shape: "Shift: regular • Ctrl: desde el centro • Espacio: moverla"
   rotate: "Shift: pasos de 15°"
   move: "Shift: un solo eje"
-  common: "Alt: color • Ctrl: capa • Espacio: desplazar • ?: ayuda"
+  common: "Alt: color • Ctrl: capa • Espacio: desplazar • W: menú • ?: ayuda"
+
+quick:
+  title: "Colores y capas"
+  colors: "Colores"
+  layers: "Capas"

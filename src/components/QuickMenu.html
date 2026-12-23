@@ -1,0 +1,47 @@
+<script :setup="{ t, open, x, y, colors, layers, primary, secondary, activeId, onColor, onLayer }" type="text/typescript">
+  const COLUMNS = 6;
+  const CELL = 30;
+  /** Padding and border of a list, both sides. */
+  const FRAME = 18;
+  const COLORS_WIDTH = COLUMNS * CELL + FRAME;
+  const LAYERS_WIDTH = 188;
+  const GAP = 28;
+  const MARGIN = 8;
+
+  $: colorList = ['__eraser__', ...(colors || [])];
+  $: layerList = layers || [];
+  $: place = (() => {
+    const fit = (value: number, size: number, room: number) => Math.max(MARGIN, Math.min(value, room - size - MARGIN));
+    const limit = Math.min(480, window.innerHeight - MARGIN * 2);
+    const [colorsHeight, layersHeight] = [Math.ceil(colorList.length / COLUMNS), layerList.length]
+      .map((rows) => Math.min(limit, rows * CELL + FRAME));
+    // The pointer lands between both lists, level with the layer in use.
+    const activeAt = Math.max(0, layerList.findIndex((layer: any) => layer.id === activeId));
+    const row = Math.min(layersHeight - CELL / 2, activeAt * CELL + FRAME / 2 + CELL / 2);
+    const left = fit(x - COLORS_WIDTH - GAP / 2, COLORS_WIDTH + GAP + LAYERS_WIDTH, window.innerWidth);
+    return {
+      colors: `left: ${left}px; top: ${fit(y - colorsHeight / 2, colorsHeight, window.innerHeight)}px; width: ${COLORS_WIDTH}px; height: ${colorsHeight}px;`,
+      layers: `left: ${left + COLORS_WIDTH + GAP}px; top: ${fit(y - row, layersHeight, window.innerHeight)}px; width: ${LAYERS_WIDTH}px; height: ${layersHeight}px;`,
+    };
+  })();
+
+  const nameOf = (color: string) => (color === '__eraser__' ? t('palette.eraser_title') : color);
+
+  const pickSecond = (e: MouseEvent, color: string) => {
+    e.preventDefault();
+    onColor?.(color, true);
+  };
+</script>
+
+<div :if="open" class="quick-menu" role="dialog" :aria-label="t('quick.title')">
+  <div class="quick-colors" :style="place.colors" role="group" :aria-label="t('quick.colors')">
+    <button :each="color in colorList" :key="color" type="button" class="quick-color" :data-quick-color="color"
+      :class="{ 'is-eraser': color === '__eraser__', 'is-primary': color === primary, 'is-secondary': color === secondary }"
+      :style="color === '__eraser__' ? '' : `background-color: ${color};`" :title="nameOf(color)" :aria-label="nameOf(color)"
+      :aria-pressed="String(color === primary)" @click="onColor?.(color, false)" @contextmenu="pickSecond($event, color)"></button>
+  </div>
+  <div class="quick-layers" :style="place.layers" role="group" :aria-label="t('quick.layers')">
+    <button :each="layer in layerList" :key="layer.id" type="button" class="quick-layer" :data-quick-layer="layer.name"
+      :class="{ 'is-active': layer.id === activeId }" :aria-pressed="String(layer.id === activeId)" @click="onLayer?.(layer.id)">{{ layer.name }}</button>
+  </div>
+</div>

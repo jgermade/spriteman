@@ -357,6 +357,7 @@ export:
   save_failed: The project could not be saved.
 
 shortcuts:
+  menu: "Colors and layers next to the pointer; hold it to pick several"
   title: "Keyboard shortcuts"
   draw: "Draw"
   move: "Get around"
@@ -419,4 +420,9 @@ hints:
   shape: "Shift: regular • Ctrl: from the center • Space: move it"
   rotate: "Shift: steps of 15°"
   move: "Shift: one axis"
-  common: "Alt: color • Ctrl: layer • Space: pan • ?: help"
+  common: "Alt: color • Ctrl: layer • Space: pan • W: menu • ?: help"
+
+quick:
+  title: "Colors and layers"
+  colors: "Colors"
+  layers: "Layers"

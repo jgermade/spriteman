@@ -100,8 +100,9 @@ export async function readPerson(page, phases) {
       hand = to;
     };
     const use = (target) => {
-      // The same control again, or drawing on, needs no decision.
-      if (target.name !== previous) spend('deciding', COST.think);
+      // The same control again, or drawing on, needs no decision. What to pick from the menu
+      // was already decided when opening it.
+      if (target.name !== previous && !(previous === 'key w' && target.name.startsWith('quick'))) spend('deciding', COST.think);
       previous = target.name;
       uses.set(target.name, (uses.get(target.name) || 0) + 1);
     };

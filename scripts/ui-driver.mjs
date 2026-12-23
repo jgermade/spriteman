@@ -18,10 +18,12 @@ const load = () => {
 const TOOL_KEYS = { pencil: 'b', fill: 'g', selection: 'm', lasso: 'l', joint: 'j', rotate: 'r', reach: 'h', 'move-part': 'v' };
 /**
  * HANDS=mouse does everything by pointing, like somebody who does not know the shortcuts, and
- * HANDS=keys uses them but not the modifiers that borrow a tool while they are held.
+ * HANDS=keys uses them but not the modifiers that borrow a tool while they are held. HANDS=held
+ * adds those, and by default the menu next to the pointer is used too.
  */
 const KEYS = process.env.HANDS !== 'mouse';
 const HELD = KEYS && process.env.HANDS !== 'keys';
+const MENU = HELD && process.env.HANDS !== 'held';
 /** More presses in a row than this are slower than pointing. */
 const FEW = 4;
 
@@ -69,6 +71,19 @@ export class EditorDriver {
   async hover(point) {
     const { x, y } = await this.screen(point);
     await this.page.mouse.move(x, y);
+  }
+
+  /** Picks from the menu that opens where the pointer is; false if it is not in there. */
+  async menu(selector) {
+    await this.press('w');
+    const item = this.page.locator(`.quick-menu ${selector}`);
+    if (!await item.count()) {
+      await this.press('Escape');
+      return false;
+    }
+    await item.click();
+    this.count();
+    return true;
   }
 
   async type(selector, value) {
@@ -145,7 +160,7 @@ export class EditorDriver {
       if (seen) {
         await this.hover([seen[0] + 0.5, seen[1] + 0.5]);
         await this.press('i');
-      } else await this.click(`.palette-swatch[style*="${primary}"]`);
+      } else if (!MENU || !await this.menu(`[data-quick-color="${primary}"]`)) await this.click(`.palette-swatch[style*="${primary}"]`);
       this.primary = primary;
     }
     if (secondary && this.secondary !== secondary) {
@@ -276,7 +291,7 @@ export class EditorDriver {
       }
     }
     if (KEYS && Math.abs(steps) <= FEW) await this.press(steps > 0 ? 'ArrowDown' : 'ArrowUp', Math.abs(steps));
-    else await this.click(`.layer-item .layer-name:text-is("${name}")`);
+    else if (!MENU || !await this.menu(`[data-quick-layer="${name}"]`)) await this.click(`.layer-item .layer-name:text-is("${name}")`);
   }
 
   // --- Posing ---

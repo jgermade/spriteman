@@ -20,6 +20,8 @@
   const BrushPanelComponent = _d(await import('../components/BrushPanel.html'));
   const { MAX_BRUSH_SIZE } = await import('../helpers/brush.helper');
   const SpriteBarComponent = _d(await import('../components/SpriteBar.html'));
+  const QuickMenuComponent = _d(await import('../components/QuickMenu.html'));
+  const { quickColors } = await import('../helpers/quick-menu.helper');
   const RigPanelComponent = _d(await import('../components/RigPanel.html'));
   const SplitPanelComponent = _d(await import('../components/SplitPanel.html'));
   const PixelPaletteComponent = _d(await import('../components/PixelPalette.html'));
@@ -68,6 +70,7 @@
   let hierarchyTree: any;
   let rigPanel: any;
   let spriteBar: any;
+  let quickMenu: any;
   let isPoseTool = false;
   let isAnchorTool = false;
   let anchorPanel: any;
@@ -232,6 +235,35 @@
 
   const pressed = (selector: string) => !!root.querySelector(`${selector}[aria-pressed="true"]`);
 
+  const pointer = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+  /** The key of the menu while it is down: it then allows picking more than one thing. */
+  let menuKey: { key: string; at: number; picked: boolean } | null = null;
+
+  const closeQuickMenu = (): void => {
+    menuKey = null;
+    if (quickMenu?.data?.open) quickMenu.data.open = false;
+  };
+
+  const openQuickMenu = (): void => {
+    if (!quickMenu?.data) return;
+    const { layers, selectedLayerId, colors } = projectService.getState();
+    const used = Object.values(projectService.getFrameComposite(selectedFrameIndex)) as string[];
+    const { primary, secondary } = canvasService.getColors();
+    Object.assign(quickMenu.data, {
+      x: pointer.x, y: pointer.y, primary, secondary, activeId: selectedLayerId,
+      colors: quickColors(used, PIXEL_ART_PALETTE, [...colors]),
+      layers: layers.map((layer: any) => ({ id: layer.id, name: layer.name })),
+      open: true,
+    });
+    // In a long list the layer in use may start out of sight.
+    requestAnimationFrame(() => root.querySelector('.quick-layer.is-active')?.scrollIntoView({ block: 'nearest' }));
+  };
+
+  const afterQuickPick = (): void => {
+    if (menuKey) menuKey.picked = true;
+    else closeQuickMenu();
+  };
+
   const runShortcut = (action: any): void => {
     const press = (selector: string) => root.querySelector<HTMLButtonElement>(selector)?.click();
     if (action.tool) press(action.tool === 'shape' ? '.shape-trigger' : `[data-paint-tool="${action.tool}"]`);
@@ -242,7 +274,8 @@
       const { layers, selectedLayerId } = projectService.getState();
       const next = layers[layers.findIndex((layer: any) => layer.id === selectedLayerId) + action.layer];
       if (next) hierarchyTree?.data?.onSelectLayer?.(next.id);
-    } else if (action.command === 'help') shortcutsModal.data.open = true;
+    } else if (action.command === 'menu') openQuickMenu();
+    else if (action.command === 'help') shortcutsModal.data.open = true;
     else if (action.command === 'play') frameStrip?.data?.onTogglePlay?.();
     else if (action.command === 'eraser' && pixelPalette?.data) {
       // Pressing it again goes back to the colour in use.
@@ -888,8 +921,18 @@
       }
 
       const shortcut = readShortcut(e);
+      if (shortcut && 'command' in shortcut && shortcut.command === 'menu') {
+        e.preventDefault();
+        if (e.repeat) return;
+        if (quickMenu?.data?.open) {
+          closeQuickMenu();
+          return;
+        }
+        menuKey = { key: e.key.toLowerCase(), at: Date.now(), picked: false };
+      } else if (e.key === 'Escape') closeQuickMenu();
       if (shortcut) {
         e.preventDefault();
+        if (!('command' in shortcut) || shortcut.command !== 'menu') closeQuickMenu();
         runShortcut(shortcut);
         return;
       }
@@ -903,6 +946,19 @@
       // Alt alone opens the menu of the browser, and here it borrows the eyedropper.
       if (e.key === 'Alt') e.preventDefault();
     });
+
+    window.addEventListener('pointermove', (e) => { Object.assign(pointer, { x: e.clientX, y: e.clientY }); }, true);
+    window.addEventListener('keyup', (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== menuKey?.key) return;
+      // A tap leaves it open until something is picked.
+      if (menuKey.picked || Date.now() - menuKey.at > 350) closeQuickMenu();
+      menuKey = null;
+    });
+    window.addEventListener('blur', closeQuickMenu);
+    // Pressing outside closes it and does what it would have done.
+    window.addEventListener('pointerdown', (e) => {
+      if (!(e.target as HTMLElement).closest?.('.quick-colors, .quick-layers')) closeQuickMenu();
+    }, true);
 
     // A finished field gives the keyboard back, or the next shortcut would edit it again.
     let pointedAt: EventTarget | null = null;
@@ -1690,6 +1746,29 @@
     },
   });
 
+  quickMenu = QuickMenuComponent.mount(root.querySelector('.quick-menu-wrapper'), {
+    t,
+    open: false,
+    x: 0,
+    y: 0,
+    colors: [],
+    layers: [],
+    primary: '',
+    secondary: '',
+    activeId: null,
+    onColor: (color: string, second: boolean) => {
+      pixelPalette?.data?.[second ? 'onSelectSecondary' : 'onSelectPrimary']?.(color);
+      quickMenu.data[second ? 'secondary' : 'primary'] = color;
+      syncSplit();
+      afterQuickPick();
+    },
+    onLayer: (id: string) => {
+      hierarchyTree?.data?.onSelectLayer?.(id);
+      quickMenu.data.activeId = id;
+      afterQuickPick();
+    },
+  });
+
   shortcutsModal = ShortcutsModalComponent.mount(root.querySelector('.shortcuts-modal-wrapper'), {
     t,
     open: false,
@@ -1859,5 +1938,6 @@
   <div class="export-modal-wrapper"></div>
   <div class="import-modal-wrapper"></div>
   <div class="shortcuts-modal-wrapper"></div>
+  <div class="quick-menu-wrapper"></div>
   <input id="input-import-png" type="file" accept="image/png,image/webp,image/gif" multiple hidden @change="pickImages($event)" />
 </div>

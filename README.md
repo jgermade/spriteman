@@ -35,7 +35,8 @@ Painting on any frame retouches the sprite everywhere it is used.
 `examples/wanderer.spritemotion.json` was made only with mouse and keyboard by
 `scripts/ui-character.mjs`, which also counts the actions
 and estimates what they would cost a person (`VIEWPORT=1440x800` for a laptop, `HANDS=mouse`
-without shortcuts, `HANDS=keys` without the modifiers held). It needs Playwright and
+without shortcuts, `HANDS=held`
+without the menu next to the pointer, `HANDS=keys` without held modifiers either). It needs Playwright and
 `npx vite --port 3111` running.
 
 ### Around the canvas
@@ -53,6 +54,9 @@ every shortcut.
 | `Ctrl` | move the layer under the pointer | from the centre | move what is selected | |
 | `Shift` | pencil: straight line from the last point, with `Ctrl` at even angles | regular | add (`Alt` too: take away) | steps of 15 degrees, or one axis |
 | `Ctrl` `Alt` | drag to change the brush size | | | |
+
+`W` opens the colours of the drawing and the layers next to the pointer. It closes after a
+pick; held down, it stays for picking a layer and a colour in one go.
 
 ### Trails, dust and other effects
 
