@@ -63,7 +63,8 @@ References, all CC0:
 ### Importing pictures
 
 **Import PNG** (or dropping files on the editor) turns pictures into layers: a single picture, a
-sprite sheet whose grid is detected, or loose pieces, one layer each, ready to be given joints.
+sprite sheet whose grid is detected, numbered files that become the frames of one layer per
+animation, or loose pieces, one layer each, ready to be given joints.
 Enlarged pixel art gets its original size back, large pictures are reduced, and the canvas grows
 up to 256 × 256 when needed.
 

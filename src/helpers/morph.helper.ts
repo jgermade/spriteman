@@ -213,13 +213,19 @@ export function createMorph(from: PixelMap, to: PixelMap): ((t: number) => Pixel
         const [bx, by] = [ax * sx + dx, ay * sy + dy];
         const [nx, ny] = t < 0.5 ? [ax, ay] : [bx, by];
         if (`${x},${y}` in out) continue;
-        if (mix(shapes[0](ax, ay), shapes[1](bx, by)) <= 0) continue;
+        const depths = [shapes[0](ax, ay), shapes[1](bx, by)];
+        if (mix(depths[0], depths[1]) <= 0) continue;
+        // Where only one of the drawings has anything, the other has no say in the colour:
+        // its outline would win over whatever is appearing there.
+        const only = depths[0] <= 0 ? 1 : depths[1] <= 0 ? 0 : null;
         const detail = colorAt(near.drawing, nx, ny);
         let color = detail;
         if (!detail || areas.has(detail)) {
           let deepest = -Infinity;
           for (const field of fields) {
-            const depth = mix(field.depth[0](ax, ay), field.depth[1](bx, by));
+            // A colour that is far away counts the same as one that is missing.
+            const [first, second] = [field.depth[0](ax, ay), field.depth[1](bx, by)].map((value) => Math.max(ABSENT, value));
+            const depth = only === null ? mix(first, second) : [first, second][only];
             if (depth > deepest) [deepest, color] = [depth, field.color];
           }
         }

@@ -298,6 +298,8 @@ import:
   mode_title: What it contains
   mode_image: One picture
   mode_image_hint: One layer per file
+  mode_frames: Frames
+  mode_frames_hint: One frame per file, one layer per animation
   mode_sheet: Sprite sheet
   mode_sheet_hint: One layer, one frame per cell
   mode_pieces: Loose pieces
@@ -311,6 +313,7 @@ import:
   background: Remove the background color
   empty: There is nothing to import with these options.
   summary_image: "Adds {layers} layer(s)."
+  summary_frames: "Adds {layers} layer(s) with {frames} frames."
   summary_sheet: "Adds {layers} layer(s) with {frames} frames."
   summary_pieces: "Adds {layers} layer(s), one per piece."
   summary_canvas: "The canvas grows to {size}."

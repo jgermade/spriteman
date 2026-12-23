@@ -3,10 +3,11 @@
   const Modal = _d(await import('./Modal.html'));
   const Icon = _d(await import('./Icon.html'));
   const {
-    clearColor, countColors, detectEnlargement, findBackground, guessGrid, MAX_CANVAS, planImport, reduceRaster,
+    clearColor, countColors, detectEnlargement, findBackground, groupFrames, guessGrid, looksLikeFrames, MAX_CANVAS, planImport, reduceRaster,
   } = await import('../helpers/image.helper');
 
-  let mode: 'image' | 'sheet' | 'pieces' = 'image';
+  let mode: 'image' | 'frames' | 'sheet' | 'pieces' = 'image';
+  let fileCount = 1;
   let columns = 1;
   let rows = 1;
   let reduce = 1;
@@ -34,14 +35,21 @@
 
   const drawPreview = () => {
     const view = $self('.import-preview') as HTMLCanvasElement | null;
-    const raster = work().images[0]?.raster;
-    if (!view || !raster) return;
-    const shown = reduceRaster(raster, Math.max(1, Math.ceil(Math.max(raster.width, raster.height) / 2048)));
+    if (!view || !work().images.length) return;
+    // Frames are shown in a row, in the order they will play.
+    const rasters = (mode === 'frames' ? groupFrames(work().images)[0].items.slice(0, 8) : work().images.slice(0, 1)).map(({ raster }) => raster);
+    const [cellWidth, cellHeight] = [Math.max(...rasters.map(({ width }) => width)), Math.max(...rasters.map(({ height }) => height))];
+    const shrink = Math.max(1, Math.ceil(Math.max(cellWidth * rasters.length, cellHeight) / 2048));
+    const pictures = rasters.map((raster) => reduceRaster(raster, shrink));
+    const step = Math.max(...pictures.map(({ width }) => width));
+    const shown = { width: step * pictures.length, height: Math.max(...pictures.map(({ height }) => height)) };
     const zoom = Math.max(1, Math.floor(1000 / Math.max(shown.width, shown.height)));
     const plain = document.createElement('canvas');
     plain.width = shown.width;
     plain.height = shown.height;
-    plain.getContext('2d')!.putImageData(new ImageData(shown.data as any, shown.width, shown.height), 0, 0);
+    pictures.forEach((picture, i) => plain.getContext('2d')!.putImageData(
+      new ImageData(picture.data as any, picture.width, picture.height),
+      i * step + Math.floor((step - picture.width) / 2), shown.height - picture.height));
     view.width = shown.width * zoom;
     view.height = shown.height * zoom;
     const context = view.getContext('2d')!;
@@ -93,14 +101,15 @@
     const grid = guessGrid(raster);
     columns = grid.columns;
     rows = grid.rows;
-    mode = columns * rows > 1 ? 'sheet' : 'image';
+    fileCount = work().images.length;
+    mode = looksLikeFrames(work().images) ? 'frames' : columns * rows > 1 ? 'sheet' : 'image';
     reduce = listSizes(detectEnlargement(raster));
     colorCount = Math.max(...work().images.map((image) => countColors(reduceRaster(image.raster, reduce))));
     maxColors = colorCount > 64 ? 32 : 0;
     refresh();
   };
 
-  const choose = (next: 'image' | 'sheet' | 'pieces') => {
+  const choose = (next: 'image' | 'frames' | 'sheet' | 'pieces') => {
     mode = next;
     reduce = listSizes(detectEnlargement(work().images[0].raster));
     refresh();
@@ -141,9 +150,12 @@
 
   <section class="export-section">
     <h3>{{ t('import.mode_title') }}</h3>
-    <div class="export-option-grid export-scope-grid">
+    <div class="export-option-grid export-scope-grid" :class="{ 'import-four': fileCount > 1 }">
       <button type="button" class="export-option" data-import="image" :class="{ active: mode === 'image' }" :aria-pressed="mode === 'image'" @click="choose('image')">
         <Icon name="image" :size="18" /><strong>{{ t('import.mode_image') }}</strong><span>{{ t('import.mode_image_hint') }}</span>
+      </button>
+      <button :if="fileCount > 1" type="button" class="export-option" data-import="frames" :class="{ active: mode === 'frames' }" :aria-pressed="mode === 'frames'" @click="choose('frames')">
+        <Icon name="copy" :size="18" /><strong>{{ t('import.mode_frames') }}</strong><span>{{ t('import.mode_frames_hint') }}</span>
       </button>
       <button type="button" class="export-option" data-import="sheet" :class="{ active: mode === 'sheet' }" :aria-pressed="mode === 'sheet'" @click="choose('sheet')">
         <Icon name="film" :size="18" /><strong>{{ t('import.mode_sheet') }}</strong><span>{{ t('import.mode_sheet_hint') }}</span>

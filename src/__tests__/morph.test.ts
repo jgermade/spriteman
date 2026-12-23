@@ -58,4 +58,17 @@ describe('morph of two drawings', () => {
       }
     }
   });
+
+  it('does not spill the outline over a trail that appears', () => {
+    const figure: PixelMap = {};
+    for (let y = 20; y < 60; y++) for (let x = 20; x < 40; x++) figure[`${x},${y}`] = x < 23 || x > 36 || y < 23 || y > 56 ? '#000000' : '#aabbcc';
+    const trail: PixelMap = {};
+    for (let y = 20; y < 60; y++) for (let x = 40; x < 53; x++) trail[`${x},${y}`] = '#ffffff';
+    const morph = createMorph(figure, { ...trail, ...figure })!;
+    for (const t of [0.33, 0.67]) {
+      const beyond = Object.entries(morph(t)).filter(([key]) => Number(key.split(',')[0]) >= 41);
+      expect(beyond.length).toBeGreaterThan(0);
+      expect(beyond.filter(([, color]) => color === '#000000')).toHaveLength(0);
+    }
+  });
 });

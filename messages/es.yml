@@ -298,6 +298,8 @@ import:
   mode_title: Qué contiene
   mode_image: Una imagen
   mode_image_hint: Una capa por archivo
+  mode_frames: Fotogramas
+  mode_frames_hint: Un fotograma por archivo, una capa por animación
   mode_sheet: Hoja de sprites
   mode_sheet_hint: Una capa, un fotograma por celda
   mode_pieces: Piezas sueltas
@@ -311,6 +313,7 @@ import:
   background: Quitar el color de fondo
   empty: Con estas opciones no hay nada que importar.
   summary_image: "Añade {layers} capa(s)."
+  summary_frames: "Añade {layers} capa(s) con {frames} fotogramas."
   summary_sheet: "Añade {layers} capa(s) con {frames} fotogramas."
   summary_pieces: "Añade {layers} capa(s), una por pieza."
   summary_canvas: "El lienzo crece a {size}."

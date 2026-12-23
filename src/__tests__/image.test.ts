@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  clearColor, countColors, detectEnlargement, findBackground, guessGrid, planImport, reduceRaster, splitPieces, type Raster,
+  clearColor, countColors, detectEnlargement, findBackground, groupFrames, guessGrid, looksLikeFrames, planImport, reduceRaster, splitPieces, type Raster,
 } from '../helpers/image.helper';
 import { projectService } from '../services/project.service';
 
@@ -70,6 +70,29 @@ describe('planning an import', () => {
     const plan = planImport([{ name: 'arm', raster: picture }], { ...options, mode: 'pieces' }, { width: 32, height: 32 });
     expect(plan.layers.map(({ name, frames }) => [name, Object.keys(frames[0]).length])).toEqual([['arm_1', 32], ['arm_2', 72]]);
     expect(splitPieces({ '0,0': 'a', '1,1': 'a', '2,2': 'a', '3,3': 'a', '4,4': 'a', '5,5': 'a' })).toHaveLength(1);
+  });
+
+  it('turns numbered files into the frames of a layer per animation', () => {
+    const file = (name: string, width = 8, height = 8) => ({ name, raster: raster(width, height, () => red) });
+    const files = [file('run-10'), file('run-2'), file('idle (1)'), file('run-1'), file('idle (2)')];
+    expect(groupFrames(files).map(({ name, items }) => [name, items.map((item) => item.name)]))
+      .toEqual([['run', ['run-1', 'run-2', 'run-10']], ['idle', ['idle (1)', 'idle (2)']]]);
+    expect(looksLikeFrames(files)).toBe(true);
+    const plan = planImport(files, { ...options, mode: 'frames' }, { width: 16, height: 16 });
+    expect(plan.layers.map(({ name, frames }) => [name, frames.length])).toEqual([['run', 3], ['idle', 2]]);
+    expect(plan.frames).toBe(3);
+    // Parts of a character, a single picture and different sizes are not an animation.
+    expect(looksLikeFrames([file('arm'), file('leg')])).toBe(false);
+    expect(looksLikeFrames([file('hero-1')])).toBe(false);
+    expect(looksLikeFrames([file('part-1'), file('part-2', 12)])).toBe(false);
+  });
+
+  it('stands frames of different sizes on the same floor', () => {
+    const file = (name: string, width: number, height: number) => ({ name, raster: raster(width, height, () => red) });
+    const { layers } = planImport([file('a1', 4, 4), file('a2', 8, 10)], { ...options, mode: 'frames' }, { width: 16, height: 16 });
+    const bottoms = layers[0].frames.map((frame) => Math.max(...Object.keys(frame).map((key) => Number(key.split(',')[1]))));
+    expect(bottoms[0]).toBe(bottoms[1]);
+    expect(Object.keys(layers[0].frames[0])).toHaveLength(16);
   });
 });
 

@@ -28,3 +28,7 @@
 .layer-import {
   margin-top: 0.35rem;
 }
+
+.import-four {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}

@@ -8,7 +8,7 @@ import { STANDARD_PIXEL_SIZES } from './palette.helper';
 
 export interface Raster { width: number; height: number; data: Uint8ClampedArray }
 
-export type ImportMode = 'image' | 'sheet' | 'pieces';
+export type ImportMode = 'image' | 'frames' | 'sheet' | 'pieces';
 
 export interface ImportOptions {
   mode: ImportMode;
@@ -40,6 +40,8 @@ const MAX_CELLS = 64;
 /** Pieces with fewer pixels are specks left by the background. */
 const MIN_PIECE = 6;
 export const MAX_PIECES = 64;
+/** Longest clip the editor allows. */
+const MAX_FRAMES = 240;
 const SOLID = 128;
 
 const solidAt = ({ data, width }: Raster, x: number, y: number): boolean => data[(y * width + x) * 4 + 3] >= SOLID;
@@ -213,6 +215,32 @@ export function splitPieces(map: PixelMap): PixelMap[] {
   return pieces.sort((a, b) => left.get(a)! - left.get(b)!);
 }
 
+/** Splits `walk-03` into `walk` and 3; null when the name does not end in a number. */
+function readSequence(name: string): { base: string; index: number } | null {
+  const match = /^(.*?)[\s._(-]*(\d+)\)?$/.exec(name);
+  return match && { base: match[1], index: Number(match[2]) };
+}
+
+/** Groups numbered files into animations, in order. Without numbers they are one, as given. */
+export function groupFrames<T extends { name: string }>(images: T[]): Array<{ name: string; items: T[] }> {
+  const groups = new Map<string, Array<{ index: number; image: T }>>();
+  for (const image of images) {
+    const sequence = readSequence(image.name);
+    if (!sequence) return [{ name: images[0].name, items: images }];
+    groups.set(sequence.base, [...(groups.get(sequence.base) || []), { index: sequence.index, image }]);
+  }
+  return [...groups].map(([base, items]) => ({
+    name: base || items[0].image.name,
+    items: items.sort((a, b) => a.index - b.index).map(({ image }) => image),
+  }));
+}
+
+/** Whether several files look like the frames of an animation: numbered and of one size. */
+export function looksLikeFrames(images: Array<{ name: string; raster: Raster }>): boolean {
+  return images.length > 1 && images.every(({ name }) => readSequence(name)) && groupFrames(images).every(({ items }) =>
+    items.length > 1 && items.every(({ raster }) => raster.width === items[0].raster.width && raster.height === items[0].raster.height));
+}
+
 /**
  * Works out everything an import will do: the layers, their colours and the canvas they
  * need, which grows to a standard size but never shrinks.
@@ -230,7 +258,7 @@ export function planImport(
   }
   const palette = limitColors(amounts, Math.max(1, options.maxColors));
 
-  const groups = reduced.map(({ name, raster }) => {
+  const cut = ({ name, raster }: { name: string; raster: Raster }) => {
     const [columns, rows] = options.mode === 'sheet' ? [options.columns, options.rows] : [1, 1];
     const width = Math.floor(raster.width / columns);
     const height = Math.floor(raster.height / rows);
@@ -252,8 +280,17 @@ export function planImport(
     }
     // Sheets often leave the end of the last row empty.
     while (cells.length > 1 && !Object.keys(cells.at(-1)!).length) cells.pop();
-    return { name, width, height, cells, art: pixelBounds(cells) };
-  }).filter((group): group is typeof group & { art: Bounds } => !!group.art);
+    return { name, width, height, cells };
+  };
+  // Frames of different sizes stand on the same floor, centred.
+  const join = ({ name, items }: { name: string; items: typeof reduced }) => {
+    const parts = items.slice(0, MAX_FRAMES).map(cut);
+    const [width, height] = [Math.max(...parts.map((part) => part.width)), Math.max(...parts.map((part) => part.height))];
+    const cells = parts.map((part) => shiftPixels(part.cells[0], Math.floor((width - part.width) / 2), height - part.height, width, height));
+    return { name, width, height, cells };
+  };
+  const sources = options.mode === 'frames' ? groupFrames(reduced).map(join) : reduced.map(cut);
+  const groups = sources.map((source) => ({ ...source, art: pixelBounds(source.cells) })).filter((group): group is typeof group & { art: Bounds } => !!group.art);
 
   const needed = (from: 'left' | 'top', to: 'right' | 'bottom') => Math.max(0, ...groups.map(({ art }) => art[to] - art[from]));
   const [needWidth, needHeight] = [needed('left', 'right'), needed('top', 'bottom')];
