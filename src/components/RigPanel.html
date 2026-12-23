@@ -18,10 +18,22 @@
   onSetFrames,
   onSetLoop,
   onSetSymmetric,
-  onMirror
+  onMirror,
+  trailNewest,
+  trailOldest,
+  onTrail
 }" type="text/typescript">
   const _d = (module: any) => module?.default ?? module;
   const Icon = _d(await import('./Icon.html'));
+
+  const { trailColors } = await import('../helpers/trail.helper');
+  // Left and right colours; with the eraser on one side, the other is used throughout.
+  let trailCount = 3;
+  let trailLength = 3;
+  let keepHolds = false;
+  $: trailEnds = [trailNewest, trailOldest].filter((color: any) => color && color !== '__eraser__');
+  $: trailSwatches = trailEnds.length ? trailColors(trailEnds[0], trailEnds[trailEnds.length - 1], trailLength) : [];
+  const whole = (value: string) => Math.max(1, Math.min(24, parseInt(value, 10) || 1));
 
   $: rigged = !!view?.rigged;
   $: pose = view?.pose || { rotation: 0, x: 0, y: 0, scale_x: 1, scale_y: 1, drawing: 0 };
@@ -91,12 +103,24 @@
     <button type="button" class="rig-button" data-rig="bend" :title="t('rig.bend_title')" @click="onSetOptions?.({ bend: view?.bend === -1 ? 1 : -1 })">{{ t('rig.bend') }}</button>
   </div>
 
+  <div class="rig-trail" role="group" :aria-label="t('rig.trail')">
+    <label class="rig-field" :title="t('rig.trail_count_title')">{{ t('rig.trail_count') }}
+      <input type="number" min="1" max="24" data-rig="trail-count" :value="String(trailCount)" @change="trailCount = whole($event.target.value)" /></label>
+    <label class="rig-field" :title="t('rig.trail_length_title')">{{ t('rig.trail_length') }}
+      <input type="number" min="1" max="24" data-rig="trail-length" :value="String(trailLength)" @change="trailLength = whole($event.target.value)" /></label>
+    <span class="rig-trail-colors" :title="t('rig.trail_colors')"><i :each="(color, i) in trailSwatches" :key="i" :style="`background-color: ${color}`"></i></span>
+    <button type="button" class="rig-button" data-rig="trail" :title="view?.canTrail ? t('rig.trail_title') : t('rig.trail_none')"
+      :disabled="!view?.canTrail || !trailSwatches.length" @click="onTrail?.(trailCount, trailSwatches)">{{ t('rig.trail') }}</button>
+  </div>
+
   <div class="rig-row rig-keys" role="group" :aria-label="t('rig.keys')">
     <button type="button" class="rig-button" data-rig="key" :title="t('rig.key_title')" :disabled="!rigged || view?.hasKey" @click="onSetPose?.({})">{{ t('rig.key') }}</button>
     <button type="button" class="rig-button" data-rig="key-all" :title="t('rig.key_all_title')" @click="onKeyAll?.()">{{ t('rig.key_all') }}</button>
     <button type="button" class="rig-button" data-rig="key-delete" :title="t('rig.key_delete_title')" :disabled="!view?.hasKey" @click="onDeleteKey?.()">{{ t('rig.key_delete') }}</button>
     <button type="button" class="rig-button" data-rig="copy" :title="t('rig.copy_title')" @click="onCopyPose?.()">{{ t('rig.copy') }}</button>
     <button type="button" class="rig-button" data-rig="paste" :title="t('rig.paste_title')" :disabled="!canPaste" @click="onPastePose?.(false)">{{ t('rig.paste') }}</button>
-    <button type="button" class="rig-button" data-rig="paste-swap" :title="t('rig.paste_swap_title')" :disabled="!canPaste" @click="onPastePose?.(true)">{{ t('rig.paste_swap') }}</button>
+    <button type="button" class="rig-button" data-rig="paste-swap" :title="t('rig.paste_swap_title')" :disabled="!canPaste" @click="onPastePose?.(true, keepHolds)">{{ t('rig.paste_swap') }}</button>
+    <label class="paint-option" :title="t('rig.holds_title')"><input type="checkbox" data-rig="holds" :checked="keepHolds"
+        @change="keepHolds = $event.target.checked" />{{ t('rig.holds') }}</label>
   </div>
 </section>

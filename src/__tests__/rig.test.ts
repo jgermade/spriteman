@@ -254,6 +254,45 @@ describe('rig editing', () => {
     expect([rotation(arm), rotation(back)]).toEqual([-20, 30]);
   });
 
+  it('takes hands to where the other one was when asked to', () => {
+    // Two arms of two pieces whose shoulders are 5 pixels apart.
+    const piece = (name: string, x: number, y: number, parent: string) => {
+      const id = projectService.addLayer(name);
+      projectService.setPixels(0, points(block(x - 1, y, x + 1, y + 5)), '#00ff00', id);
+      projectService.placeJoint(id, 0, { x, y });
+      projectService.setLayerParent(id, parent);
+      return id;
+    };
+    const near = piece('arm_near', 13, 10, body);
+    const far = piece('arm_far', 18, 10, body);
+    const hands = [piece('hand_near', 13, 15, near), piece('hand_far', 18, 15, far)];
+    projectService.setPixels(0, points(block(12, 19, 14, 20)), '#ff00ff', hands[0]);
+    projectService.setPixels(0, points(block(17, 19, 19, 20)), '#ff00ff', hands[1]);
+    projectService.setTotalFrames(4);
+    projectService.setPose(near, 0, { rotation: -60 });
+    projectService.setPose(hands[0], 0, { rotation: -40 });
+    projectService.setPose(far, 0, { rotation: 20 });
+    projectService.setPose(hands[1], 0, { rotation: -70 });
+    const drawn = (id: string, frame: number) => projectService.getLayerFramePixels(id, frame);
+    /** Middle of the painted fingertips. */
+    const tip = (id: string, frame: number) => {
+      const found = points(Object.fromEntries(Object.entries(drawn(id, frame)).filter(([, color]) => color === '#ff00ff')));
+      const middle = (axis: 'x' | 'y') => found.reduce((sum, at) => sum + at[axis], 0) / found.length;
+      return { x: middle('x'), y: middle('y') };
+    };
+    projectService.copyPose(0);
+    projectService.pastePose(2, true);
+    const angles = tip(hands[1], 2);
+    projectService.pastePose(2, true, true);
+    expect(tip(hands[1], 2)).not.toEqual(angles);
+    for (const [from, to] of [hands, [...hands].reverse()]) {
+      const [was, is] = [tip(from, 0), tip(to, 2)];
+      expect(Math.hypot(was.x - is.x, was.y - is.y)).toBeLessThanOrEqual(1.5);
+    }
+    projectService.pastePose(2, false);
+    expect(drawn(hands[1], 2)).toEqual(drawn(hands[1], 0));
+  });
+
   describe('mirrored posing', () => {
     let left: string;
     let right: string;

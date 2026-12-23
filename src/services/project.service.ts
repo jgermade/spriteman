@@ -23,11 +23,14 @@ import {
   rigParent,
   rigSubtree,
   samplePose,
+  currentBend,
+  limbTip,
   solveReach,
   SwayTable,
   unbakeEdit,
   worldMatrix,
 } from '../helpers/rig.helper';
+import { composeTrail } from '../helpers/trail.helper';
 import { feetPoint, pixelBounds, resizeShift, shiftPixels } from '../helpers/bounds.helper';
 import { parseColors } from '../helpers/palette.helper';
 /**
@@ -179,6 +182,8 @@ export interface RigView {
   canInbetween: boolean;
   /** The same, anywhere in the clip. */
   canInbetweenAll: boolean;
+  /** There is something here to leave a trail, and a later frame to show it on. */
+  canTrail: boolean;
   sway: number;
   bend: 1 | -1;
   /** Name of the part on the other side, when there is one. */
@@ -2393,11 +2398,14 @@ class ProjectService {
 
   /**
    * Pastes the copied pose as keys. `swapSides` exchanges paired limbs (front/back,
-   * left/right...), which turns one half of a walk or run cycle into the other.
+   * left/right...), which turns one half of a walk or run cycle into the other. That
+   * copies angles, which suits limbs that swing; with `keepHolds`, hands and feet go to where
+   * the other one was instead, even if their limbs start at different places.
    */
-  public pastePose(frame: number, swapSides = false): void {
+  public pastePose(frame: number, swapSides = false, keepHolds = false): void {
     if (!this.poseClipboard?.size) return;
     this.pushUndoSnapshot();
+    const holds = swapSides && keepHolds ? this.findHolds(frame) : [];
     for (const layer of this.state.layers) {
       if (!layer.rig) continue;
       const opposite = swapSides ? oppositeName(layer.name) : null;
@@ -2407,7 +2415,134 @@ class ProjectService {
       // Drawings belong to their own part, so a swapped limb keeps the one it shows.
       this.writeKey(layer, frame, source ? { ...pose, drawing: this.poseAt(layer, frame).drawing } : pose);
     }
+    for (const { id, grabbed, target } of holds) {
+      const context = this.rigContext();
+      const bend = currentBend(context, context.layers.find((l) => l.id === id)!, frame, grabbed);
+      this.reachFor(id, frame, grabbed, target, bend);
+    }
     this.finishRigChange();
+  }
+
+  /**
+   * Where each paired hand or foot of the copied pose has to take the other one. `grabbed` is
+   * the same place of the limb on the part that will go there.
+   */
+  private findHolds(frame: number): Array<{ id: string; grabbed: Point; target: Point }> {
+    // The pose as it was copied, before any limb changes sides.
+    const context = this.rigContext();
+    context.layers = context.layers.map((layer) => {
+      const pose = this.poseClipboard?.get(layer.id);
+      return pose ? { ...layer, poses: [{ ...pose, frame, easing: 'linear' as PoseEasing }] } : layer;
+    });
+    return context.layers.flatMap((layer) => {
+      const opposite = this.oppositePart(layer as LayerData);
+      const upper = rigParent(context, layer);
+      const other = context.layers.find((l) => l.id === opposite?.id);
+      const otherUpper = other && rigParent(context, other);
+      // The same chains that Reach can move, one on each side.
+      if (!layer.rig || !other?.rig || !upper || !otherUpper || upper === otherUpper) return [];
+      if (!rigParent(context, upper) || !rigParent(context, otherUpper)) return [];
+      const tip = limbTip(layer.rig, this.poseClipboard?.get(layer.id)?.drawing ?? 0);
+      const { joint } = layer.rig;
+      return [{
+        id: other.id,
+        grabbed: { x: tip.x - joint.x + other.rig.joint.x, y: tip.y - joint.y + other.rig.joint.y },
+        target: applyMatrix(worldMatrix(context, layer, frame), tip),
+      }];
+    });
+  }
+
+  /**
+   * Bends the limb that ends in a part so that a point of it gets to `target`. With `bend`,
+   * to that side and leaving the other limb alone even in symmetric mode.
+   */
+  private reachFor(layerId: string, frame: number, grabbed: Point, target: Point, bend?: 1 | -1): void {
+    const context = this.rigContext();
+    const raw = context.layers.find((l) => l.id === layerId)!;
+    const layer = this.state.layers.find((l) => l.id === layerId)!;
+    const upper = this.state.layers.find((l) => l.id === layer.parent_id);
+    const turn = solveReach(context, bend ? { ...raw, rig: { ...raw.rig!, bend } } : raw, frame, grabbed, target);
+    if (!turn || !upper) return;
+    // Tenths of a degree: whole degrees make a planted foot tremble.
+    const round = (angle: number) => Math.round(angle * 10) / 10;
+    for (const [part, by] of [[upper, turn.upper], [layer, turn.lower]] as const) {
+      const change = { rotation: round(this.poseAt(part, frame).rotation + by) };
+      if (bend) this.writeKey(part, frame, change);
+      else this.writePose(part, frame, change);
+    }
+  }
+
+  /**
+   * Leaves afterimages of a sprite, and of everything that hangs from it, on their own layer
+   * right behind. `count` frames from `frame` on leave one, and each lasts one frame per
+   * colour. Doing it again from the same frame replaces what was there.
+   */
+  public addTrail(layerId: string, frame: number, count: number, colors: string[]): string | null {
+    const source = this.state.layers.find((l) => l.id === layerId);
+    const total = Math.max(1, this.state.meta.total_frames || 1);
+    const loop = this.isLooping();
+    if (!source || !colors.length || count < 1) return null;
+    const parts = this.state.layers.filter((l) => l.visible !== false && rigSubtree(this.rigContext().layers, layerId).has(l.id));
+    const images = Array.from({ length: Math.min(count, total) }, (_, i) => frame + i)
+      .filter((at) => loop || at < total)
+      .map((at) => ({ frame: at % total, pixels: Object.assign({}, ...parts.map((l) => this.getLayerFramePixels(l.id, at % total))) as PixelMap }));
+    const added = composeTrail(images, colors.slice(0, total), total, loop);
+    if (![...added.values()].some((cel) => Object.keys(cel).length)) return null;
+
+    const before = this.getRawJson();
+    const history = [...this.undoStack];
+    const name = `${source.name}_trail`;
+    this.muted = true;
+    let id: string;
+    try {
+      const existing = this.state.layers.find((l) => l.rig && !l.parent_id && l.name === name);
+      id = existing?.id ?? this.addLayer(name);
+      if (!existing) {
+        const layer = this.state.layers.pop()!;
+        this.rigLayer(layer, feetPoint(images[0].pixels) ?? { x: 0, y: 0 });
+        this.state.layers.splice(Math.min(...parts.map((l) => this.state.layers.indexOf(l))), 0, layer);
+        this.state.layers.forEach((l, i) => { l.z_index = i; });
+        this.state.selectedLayerId = layerId;
+      }
+      this.writeTrail(this.state.layers.find((l) => l.id === id)!, (frame + 1) % total, added);
+    } finally {
+      this.muted = false;
+      this.undoStack = history;
+    }
+    this.pushUndoSnapshot(before);
+    this.rebakeAllFrames(true);
+    this.updateJson();
+    this.notify();
+    return id;
+  }
+
+  /** Shows the drawings of a trail on their frames, over any other trail of the same sprite. */
+  private writeTrail(layer: LayerData, start: number, added: Map<number, PixelMap>): void {
+    const total = Math.max(1, this.state.meta.total_frames || 1);
+    const poses = Array.from({ length: total }, (_, at) => this.poseAt(layer, at));
+    const shown = poses.map((pose) => pose.drawing);
+    if (shown[start] && !(start > 0 && shown[start - 1])) {
+      for (let at = start; at < total && shown[at]; at++) shown[at] = 0;
+    }
+    // Drawings nothing uses any more, in this clip or another, give way to the new ones.
+    const drawings = [...($toRaw(layer.rig!.drawings) as PixelMap[])];
+    const used = new Set([0, ...shown]);
+    for (const clip of this.state.animations) {
+      if (clip.id !== this.state.activeAnimationId) clip.poses?.[layer.id]?.forEach((key) => used.add(key.drawing));
+    }
+    for (const [at, cel] of added) {
+      const under = shown[at] ? drawings[shown[at]] : {};
+      let index = 1;
+      while (used.has(index)) index++;
+      used.add(index);
+      drawings[index] = { ...under, ...cel };
+      shown[at] = index;
+    }
+    layer.rig = { ...layer.rig!, drawings };
+    const keyed = new Set((layer.poses || []).map((key) => key.frame));
+    layer.poses = poses.flatMap((pose, at): PoseKey[] => (
+      at === 0 || keyed.has(at) || shown[at] !== shown[at - 1]
+        ? [{ ...pose, frame: at, easing: 'linear', drawing: shown[at] }] : []));
   }
 
   /** Adds an alternative drawing, starting as a copy, and shows it from `frame` on. */
@@ -2629,16 +2764,7 @@ class ProjectService {
         y: Math.round(pose.y + (inverse ? inverse[1] * dx + inverse[3] * dy : dy)),
       });
     } else {
-      const context = this.rigContext();
-      const turn = solveReach(context, context.layers.find((l) => l.id === edit.layerId)!, edit.frame, edit.grabbed, point);
-      const upper = this.state.layers.find((l) => l.id === layer.parent_id);
-      if (turn && upper) {
-        // Tenths of a degree: whole degrees make a planted foot tremble.
-        const round = (angle: number) => Math.round(angle * 10) / 10;
-        const upperPose = this.poseAt(upper, edit.frame);
-        this.writePose(upper, edit.frame, { rotation: round(upperPose.rotation + turn.upper) });
-        this.writePose(layer, edit.frame, { rotation: round(pose.rotation + turn.lower) });
-      }
+      this.reachFor(edit.layerId, edit.frame, edit.grabbed, point);
     }
 
     this.bakeRigged([edit.frame], edit.subtree);
@@ -2714,6 +2840,8 @@ class ProjectService {
       drawings: layer?.rig?.drawings.length ?? 0,
       canInbetween: !!layer && !!this.findDrawingGap(layer, frame),
       canInbetweenAll: !!layer?.poses?.some((k) => this.findDrawingGap(layer, k.frame)),
+      canTrail: !!layer && (this.isLooping() ? context.total > 1 : frame < context.total - 1)
+        && [...rigSubtree(context.layers, layer.id)].some((id) => Object.keys(this.getLayerFramePixels(id, frame) || {}).length > 0),
       sway: layer?.rig?.sway ?? 0,
       bend: layer?.rig?.bend ?? 1,
       opposite: (layer && this.oppositePart(layer)?.name) ?? null,

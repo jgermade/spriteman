@@ -754,6 +754,10 @@
 
   /** Keeps the destination list and the colour of the lasso panel up to date. */
   const syncSplit = (): void => {
+    if (rigPanel?.data) {
+      setField(rigPanel, 'trailNewest', pixelPalette?.data?.primaryColor || '#000000');
+      setField(rigPanel, 'trailOldest', pixelPalette?.data?.secondaryColor || '#ffffff');
+    }
     if (!splitPanel?.data?.active) return;
     const state = projectService.getState();
     const source = state.selectedLayerId;
@@ -1362,8 +1366,8 @@
       projectService.copyPose(selectedFrameIndex);
       setField(rigPanel, 'canPaste', projectService.hasCopiedPose());
     },
-    onPastePose: (swapSides: boolean) => {
-      projectService.pastePose(selectedFrameIndex, swapSides);
+    onPastePose: (swapSides: boolean, keepHolds = false) => {
+      projectService.pastePose(selectedFrameIndex, swapSides, keepHolds);
       afterRigChange();
     },
     onInbetween: () => {
@@ -1391,6 +1395,13 @@
     },
     onSetLoop: (loop: boolean) => {
       projectService.setClipLoop(loop);
+      afterRigChange();
+    },
+    trailNewest: '#000000',
+    trailOldest: '#ffffff',
+    onTrail: (count: number, colors: string[]) => {
+      const selectedId = projectService.getState().selectedLayerId;
+      if (selectedId) projectService.addTrail(selectedId, selectedFrameIndex, count, [...colors]);
       afterRigChange();
     },
     onSetSymmetric: (on: boolean) => projectService.setSymmetric(on),
@@ -1654,12 +1665,14 @@
         pixelPalette.data.primaryColor = color;
       }
       canvasService.setPrimaryColor(color);
+      syncSplit();
     },
     onSelectSecondary: (color: string) => {
       if (pixelPalette?.data) {
         pixelPalette.data.secondaryColor = color;
       }
       canvasService.setSecondaryColor(color);
+      syncSplit();
     },
     onSelectColors: (primary: string, secondary: string) => {
       if (pixelPalette?.data) {

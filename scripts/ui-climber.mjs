@@ -12,8 +12,8 @@ const COLORS = {
   o: '#df7126', d: '#8a3a1c', w: '#f6e7c8', k: '#222034', g: '#37946e', l: '#6fcf8e', n: '#1f5b4a',
   y: '#fbd236', Y: '#d9902f', s: '#a0673f', p: '#3f3f74', q: '#5a5a9c', B: '#663931', b: '#45283c',
 };
-/** Afterimages, from the newest to the oldest. */
-const GHOST = ['#8ef0ff', '#4a9fd8', '#34548f'];
+/** Afterimages: the newest and the oldest. */
+const GHOST = ['#8ef0ff', '#34548f'];
 /** The character is drawn around x 32 with the floor at y 56, and stands in the middle. */
 const at = (x, y) => [x + 32, y + 56];
 
@@ -101,17 +101,13 @@ await phase('project', async () => {
 });
 
 await phase('drawing 12 sprites', async () => {
-  // The afterimages go behind everything; they are drawn later, over the finished dash.
-  await ui.renameLayer(0, 'ghost_1');
-  for (const name of ['ghost_2', 'ghost_3']) await ui.addLayer(name);
-  for (const [name, place, rows] of PARTS) {
-    await ui.addLayer(name);
+  for (const [index, [name, place, rows]] of PARTS.entries()) {
+    if (index) await ui.addLayer(name); else await ui.renameLayer(0, name);
     await ui.paint(rows, at(...place), COLORS);
   }
 });
 
 await phase('rigging', async () => {
-  for (const name of ['ghost_1', 'ghost_2', 'ghost_3']) await ui.placeJoint(name, at(32, 56));
   for (const [name, , , joint, parent] of PARTS) await ui.placeJoint(name, at(...joint), parent);
   await ui.selectLayer('head');
   await ui.button('drawing-add');
@@ -182,26 +178,8 @@ await phase('dash (12 frames)', async () => {
 });
 
 await phase('afterimages', async () => {
-  // Each one is the outline of the character two frames before, traced and filled. It
-  // darkens on the next frames and goes back to its first drawing, which is empty.
-  const outlines = await ui.read((s) => [3, 4, 5].map((frame) => Object.keys(s.getFrameComposite(frame)).map((key) => key.split(',').map(Number))));
-  for (const [i, cells] of outlines.entries()) {
-    const [left, top] = [0, 1].map((axis) => Math.min(...cells.map((cell) => cell[axis])));
-    const rows = (key) => {
-      const map = [];
-      for (const [x, y] of cells) (map[y - top] ||= [])[x - left] = key;
-      return Array.from(map, (row) => Array.from(row || [], (cell) => cell || '.'));
-    };
-    for (const [age, key] of ['1', '2', '3'].entries()) {
-      await ui.goTo(4 + i + age);
-      await ui.selectLayer(`ghost_${i + 1}`);
-      await ui.button('drawing-add');
-      await ui.paint(rows(key), [left, top], { 1: GHOST[0], 2: GHOST[1], 3: GHOST[2] }, age ? rows(String(age)) : []);
-    }
-    await ui.goTo(7 + i);
-    await ui.selectLayer(`ghost_${i + 1}`);
-    await ui.button('drawing-next');
-  }
+  await ui.goTo(3);
+  await ui.trail('body', { newest: GHOST[0], oldest: GHOST[1] });
 });
 
 await phase('turn (9 frames)', async () => {
@@ -244,12 +222,8 @@ await phase('climb (8 frames)', async () => {
   await ui.button('key-all');
   await ui.button('copy');
   await ui.goTo(4);
+  await ui.button('holds');
   await ui.button('paste-swap');
-  // Swapping copies the angles, but the shoulders are not in the same place: hold on again.
-  await ui.reach('hand_back', at(43, 25));
-  await ui.reach('hand_front', at(43, 39));
-  await ui.reach('foot_back', at(42, 52));
-  await ui.reach('foot_front', at(42, 45));
   // Halfway the body pulls itself up, closer to the wall.
   for (const frame of [2, 6]) {
     await ui.goTo(frame);

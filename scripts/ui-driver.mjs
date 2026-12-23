@@ -399,6 +399,16 @@ export class EditorDriver {
     await this.drag([point, [(point[0] + target[0]) / 2, (point[1] + target[1]) / 2], target]);
   }
 
+  /** Afterimages of a sprite and what hangs from it, from this frame on. */
+  async trail(name, { count = 3, length = 3, newest, oldest }) {
+    await this.selectLayer(name);
+    await this.colors(newest, oldest);
+    for (const [field, value] of [['trail-count', count], ['trail-length', length]]) {
+      if (Number(await this.page.inputValue(`[data-rig="${field}"]`)) !== value) await this.field(field, value);
+    }
+    await this.button('trail');
+  }
+
   button(name) { return this.click(`[data-rig="${name}"]`); }
   field(name, value) { return this.type(`[data-rig="${name}"]`, value); }
   easing(value) { return this.choose('[data-rig="easing"]', value); }

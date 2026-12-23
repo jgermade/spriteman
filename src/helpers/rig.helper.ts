@@ -361,6 +361,33 @@ export function solveReach(
   };
 }
 
+/** The side a two-bone chain holding `grabbed` bends towards as posed, which may not be the one of its rig. */
+export function currentBend(context: RigContext, layer: RigLayer, frame: number, grabbed: Point): 1 | -1 {
+  const rest = layer.rig?.bend ?? 1;
+  const upper = rigParent(context, layer);
+  if (!layer.rig || !upper?.rig) return rest;
+  const upperWorld = worldMatrix(context, upper, frame);
+  const lowerWorld = worldMatrix(context, layer, frame);
+  const root = applyMatrix(upperWorld, jointCentre(upper.rig));
+  const middle = applyMatrix(lowerWorld, jointCentre(layer.rig));
+  const end = applyMatrix(lowerWorld, grabbed);
+  const side = ((end.x - root.x) * (middle.y - root.y) - (end.y - root.y) * (middle.x - root.x)) * -orientation(upperWorld);
+  return Math.abs(side) < 1 ? rest : side > 0 ? 1 : -1;
+}
+
+/** The painted point of a drawing farthest from the joint, in bind space: a toe, a fingertip. */
+export function limbTip(rig: LayerRig, drawing: number): Point {
+  const joint = jointCentre(rig);
+  let tip = joint;
+  let longest = 0;
+  for (const key in rig.drawings[drawing] ?? rig.drawings[0]) {
+    const [x, y] = key.split(',').map(Number);
+    const length = Math.hypot(x + 0.5 - joint.x, y + 0.5 - joint.y);
+    if (length > longest) [longest, tip] = [length, { x: x + 0.5, y: y + 0.5 }];
+  }
+  return tip;
+}
+
 /** Drawing upscaled 8x with Scale2x, so rotated edges stay clean (the RotSprite idea). */
 interface UpscaledDrawing {
   left: number;

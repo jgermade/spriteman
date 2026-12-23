@@ -173,6 +173,14 @@ rig:
   inbetween_all: Generar en toda la animación
   inbetween_all_title: Crea los intermedios de todos los cambios de dibujo de esta animación
   inbetween_none: Necesita un fotograma entre dos dibujos distintos del sprite
+  trail: Dejar estela
+  trail_title: "El sprite y lo que cuelga de él dejan atrás su silueta, en una capa propia. Si lo repites desde el mismo fotograma, se rehace"
+  trail_none: Necesita un dibujo en este fotograma y otro fotograma después
+  trail_count: Fotogramas que la dejan
+  trail_count_title: "Cuántos fotogramas dejan su silueta, empezando por este"
+  trail_length: Fotogramas que dura
+  trail_length_title: Cuántos fotogramas tarda en irse cada silueta
+  trail_colors: "Del color izquierdo, el más reciente, al derecho"
   sway: Inercia
   sway_title: "El sprite se arrastra tras el movimiento: pelo, capas, bufandas"
   bend: Invertir codo o rodilla
@@ -189,6 +197,8 @@ rig:
   copy_title: Copia la pose de todos los sprites
   paste: Pegar pose
   paste_title: Pega la pose copiada en este fotograma
+  holds: Mantener apoyos
+  holds_title: "Al pegar alternada, cada mano o pie va a donde estaba el otro: para escalar, gatear o colgarse. Sin marcar se copian los ángulos, mejor para lo que se balancea"
   paste_swap: Pegar alternada
   paste_swap_title: "Pega la pose intercambiando las extremidades emparejadas por nombre (front/back, izq/der…)"
 

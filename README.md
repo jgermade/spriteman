@@ -23,7 +23,7 @@ Each layer is a sprite: the head, the sword, one per limb segment, an effect.
    *Nothing* for an independent sprite.
 3. Set the number of frames, go to a frame and pose by dragging: **rotate**, **move**, or
    **reach** (drag a foot or hand and the whole limb bends). Frames in between are filled in.
-4. Save work with *Copy pose* / *Paste swapped* (the second half of a run cycle),
+4. Save work with *Copy pose* / *Paste swapped* (the second half of a run cycle; with *Keep holds*, of a climb),
    *Cycle*, *Follow-through* (hair, capes) and *New drawing* (turns, smears).
 5. For a character seen from the front, turn on *Symmetry*: posing `arm_l` also poses `arm_r`,
    mirrored. *Copy to other side* does it once, for a whole limb. Sprites are paired by name.
@@ -63,6 +63,10 @@ the corner of the canvas opens it.
 
 An effect is one more sprite, attached to nothing. Leave its first drawing empty, then add
 its drawings **from the last frame to the first**, so each *New drawing* starts blank.
+
+For afterimages, *Leave a trail* does it: the active sprite and whatever hangs from it leave their
+silhouette behind for some frames, going from the left colour to the right one. Pick the torso
+for the whole character, or just the sword. The trail is a layer that can be painted like any other.
 Afterwards the ‹ button replays them, for example to reuse the take-off dust on landing.
 
 ![Reference and copy made in the UI](examples/knight.gif)
@@ -123,8 +127,8 @@ intro, jacks, wheel and wave (`examples/logo.spritemotion.json`).
 
 `scripts/ui-climber.mjs` draws an original character as 12 sprites and animates it through the
 UI: idle, a dash with afterimages, turning round through the front, and climbing
-(`examples/climber.spritemotion.json`; the wall is only in the picture). 471 gestures, at least
-17 and a half minutes.
+(`examples/climber.spritemotion.json`; the wall is only in the picture). 351 gestures, at least
+13 and a half minutes.
 
 ## Animations of different sizes
 
