@@ -37,7 +37,7 @@ export interface PoseKey extends Pose {
 export interface LayerRig {
   joint: Point;
   drawings: PixelMap[];
-  /** Side a two-bone chain ending in this part bends towards. */
+  /** Side a two-bone chain ending in this part bends towards. Left out, the one it is drawn with. */
   bend?: 1 | -1;
   /** 0 is rigid; 1 trails loosely behind the motion of the joint. */
   sway?: number;
@@ -372,7 +372,7 @@ export function solveReach(
 
   const outerSide = orientation(parentMatrix(context, upper, frame));
   const innerSide = orientation(upperWorld);
-  const bend = (layer.rig.bend ?? 1) * innerSide;
+  const bend = limbBend(context, layer) * innerSide;
   const cosine = (l1 * l1 + distance * distance - l2 * l2) / (2 * l1 * distance);
   const upperAngle = heading - bend * Math.acos(Math.max(-1, Math.min(1, cosine)));
   const knee = { x: root.x + Math.cos(upperAngle) * l1, y: root.y + Math.sin(upperAngle) * l1 };
@@ -388,9 +388,26 @@ export function solveReach(
   };
 }
 
+/**
+ * The side a limb bends towards: the chosen one or, failing that, the one its drawing already
+ * bends to, which tells the front leg of an animal from the back one. A straight one gets 1.
+ */
+export function limbBend(context: RigContext, layer: RigLayer): 1 | -1 {
+  if (layer.rig?.bend) return layer.rig.bend;
+  const upper = rigParent(context, layer);
+  // The middle of the drawing and not its tip: toes point forward whatever the knee does.
+  const end = centroid(layer.rig?.drawings[0]);
+  if (!layer.rig || !upper?.rig || !end) return 1;
+  const root = jointCentre(upper.rig);
+  const middle = jointCentre(layer.rig);
+  const side = (end.y - root.y) * (middle.x - root.x) - (end.x - root.x) * (middle.y - root.y);
+  // Off the straight line by more than a tenth of the length.
+  return side < -0.1 * ((end.x - root.x) ** 2 + (end.y - root.y) ** 2) ? -1 : 1;
+}
+
 /** The side a two-bone chain holding `grabbed` bends towards as posed, which may not be the one of its rig. */
 export function currentBend(context: RigContext, layer: RigLayer, frame: number, grabbed: Point): 1 | -1 {
-  const rest = layer.rig?.bend ?? 1;
+  const rest = limbBend(context, layer);
   const upper = rigParent(context, layer);
   if (!layer.rig || !upper?.rig) return rest;
   const upperWorld = worldMatrix(context, upper, frame);
@@ -599,10 +616,14 @@ export function unbakeEdit(
   return next;
 }
 
+/**
+ * The first that a name has is the one that changes. Front and back go last: on four legs they
+ * tell one pair from the other, and `leg_front_near` is the opposite of `leg_front_far`.
+ */
 const SIDES: Array<[string, string]> = [
-  ['front', 'back'], ['near', 'far'], ['left', 'right'], ['l', 'r'],
-  ['delante', 'detras'], ['delantero', 'trasero'], ['delantera', 'trasera'],
+  ['near', 'far'], ['left', 'right'], ['l', 'r'],
   ['izquierdo', 'derecho'], ['izquierda', 'derecha'], ['izq', 'der'],
+  ['front', 'back'], ['delante', 'detras'], ['delantero', 'trasero'], ['delantera', 'trasera'],
 ];
 
 /** `arm_front` -> `arm_back`. Null when the name carries no side. */

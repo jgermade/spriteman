@@ -25,6 +25,7 @@ import {
   samplePose,
   currentBend,
   jointCentre,
+  limbBend,
   limbTip,
   solveReach,
   SwayTable,
@@ -211,6 +212,12 @@ interface PoseEdit {
   turned: number;
   touched: boolean;
 }
+
+/** Without listing every pixel, as this runs over the whole clip after each stroke. */
+const isEmpty = (map: object | null | undefined): boolean => {
+  for (const _ in $toRaw(map ?? {})) return false;
+  return true;
+};
 
 const samePixels = (a: PixelMap, b: PixelMap): boolean => {
   let count = 0;
@@ -2161,9 +2168,9 @@ class ProjectService {
     return changed;
   }
 
-  private rebakeAllFrames(force = false): void {
+  private rebakeAllFrames(force = false, only?: Set<string>): void {
     if (!force && !this.state.layers.some((layer) => layer.rig)) return;
-    const changed = this.bakeRigged();
+    const changed = this.bakeRigged(undefined, only);
     const total = Math.max(1, this.state.meta.total_frames || 1);
     for (let frame = 0; frame < total; frame++) {
       if (force || changed.has(frame)) this.recomposeFrame(frame);
@@ -2233,7 +2240,7 @@ class ProjectService {
     }
     if (!layer.poses) layer.poses = [];
     layer.groups = [];
-    layer.rig = { joint, drawings: drawings.length ? drawings : [{}], bend: 1, sway: 0 };
+    layer.rig = { joint, drawings: drawings.length ? drawings : [{}], sway: 0 };
   }
 
   /**
@@ -2854,6 +2861,8 @@ class ProjectService {
     const context = this.rigContext();
     const { canvas_width: width, canvas_height: height } = this.state.meta;
     let touched = false;
+    const edited = new Set<string>();
+    let swaying = false;
     for (const change of changes) {
       const layer = this.state.layers.find((l) => l.id === change.layerId);
       if (!layer) continue;
@@ -2862,6 +2871,8 @@ class ProjectService {
         touched = touched || JSON.stringify(after) !== JSON.stringify(change.before);
         continue;
       }
+      edited.add(layer.id);
+      swaying ||= (layer.rig.sway ?? 0) > 0;
       const raw = context.layers.find((l) => l.id === layer.id)!;
       const index = this.poseAt(layer, change.frame).drawing;
       const drawing = $toRaw(layer.rig.drawings[index] ?? layer.rig.drawings[0]) as PixelMap;
@@ -2871,7 +2882,8 @@ class ProjectService {
       touched = true;
     }
     if (touched) this.pushUndoSnapshot(json);
-    this.rebakeAllFrames();
+    // Painting on a sprite changes no other, unless it sways: then its shape sets the pace.
+    this.rebakeAllFrames(false, swaying ? undefined : edited);
     return true;
   }
 
@@ -2904,7 +2916,7 @@ class ProjectService {
         && [...rigSubtree(context.layers, layer.id)].some((id) => Object.keys(this.getLayerFramePixels(id, frame) || {}).length > 0),
       sway: layer?.rig?.sway ?? 0,
       keepSize: !!layer?.rig?.keepSize,
-      bend: layer?.rig?.bend ?? 1,
+      bend: layer ? limbBend(context, layer) : 1,
       opposite: (layer && this.oppositePart(layer)?.name) ?? null,
       symmetric: this.symmetric,
       loop: this.isLooping(),
@@ -3136,7 +3148,7 @@ class ProjectService {
       const frames = layer.frame_pixels || {};
       const kept: Record<number, PixelMap> = {};
       for (const [frameKey, map] of Object.entries(frames)) {
-        if (map && Object.keys(map).length > 0) kept[Number(frameKey)] = map as PixelMap;
+        if (!isEmpty(map)) kept[Number(frameKey)] = map as PixelMap;
       }
       if (Object.keys(kept).length > 0) cels[layer.id] = kept;
     });
@@ -3266,7 +3278,7 @@ class ProjectService {
     return {
       joint: { x: rig.joint?.x ?? Math.floor(width / 2), y: rig.joint?.y ?? Math.floor(height / 2) },
       drawings: drawings.length ? drawings : [{}],
-      bend: rig.bend === -1 ? -1 : 1,
+      ...(Math.abs(rig.bend) === 1 && { bend: rig.bend }),
       sway: Math.max(0, Math.min(1, rig.sway ?? 0)),
       ...(rig.keepSize === true && { keepSize: true }),
     };

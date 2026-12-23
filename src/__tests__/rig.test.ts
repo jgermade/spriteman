@@ -279,6 +279,32 @@ describe('rig editing', () => {
     expect(side()).toBeLessThan(0);
   });
 
+  it('bends a limb to the side it is drawn with, unless told otherwise', () => {
+    const limb = (knee: number) => {
+      const [upper, lower] = ['thigh', 'shin'].map((name) => projectService.addLayer(`${name}_${knee}`));
+      projectService.setPixels(0, points(block(15, 8, 15, 14)), '#00ff00', upper);
+      projectService.setPixels(0, points(block(Math.min(knee, 15), 14, Math.max(knee, 15), 22)), '#00ff00', lower);
+      projectService.placeJoint(upper, 0, { x: 15, y: 8 });
+      projectService.setLayerParent(upper, body);
+      projectService.placeJoint(lower, 0, { x: knee, y: 15 });
+      projectService.setLayerParent(lower, upper);
+      projectService.state.selectedLayerId = lower;
+      return projectService.getRigView(0).bend;
+    };
+    expect(limb(15)).toBe(1);
+    const [forward, backward] = [limb(20), limb(10)];
+    expect(forward).toBe(-backward);
+    projectService.setRigOptions(projectService.state.selectedLayerId!, { bend: forward });
+    projectService.setProjectJson(projectService.getRawJson());
+    expect(projectService.getRigView(0).bend).toBe(forward);
+  });
+
+  it('swaps near and far on four legs, not front and back', () => {
+    expect(oppositeName('leg_front_near')).toBe('leg_front_far');
+    expect(oppositeName('Pata delantera izquierda')).toBe('pata delantera derecha');
+    expect(oppositeName('arm_front')).toBe('arm_back');
+  });
+
   it('takes hands to where the other one was when asked to', () => {
     // Two arms of two pieces whose shoulders are 5 pixels apart.
     const piece = (name: string, x: number, y: number, parent: string) => {

@@ -139,6 +139,13 @@ UI: idle, a dash with afterimages, turning round through the front, and climbing
 (`examples/climber.spritemotion.json`; the wall is only in the picture). 352 gestures, at least
 13 and a half minutes.
 
+![A purple drake breathing, walking on four legs, slamming its tail and breathing fire](examples/drake.gif)
+
+`scripts/ui-drake.mjs` draws a four-legged drake as 18 sprites, with a tail of four pieces, and
+animates it through the UI: idle, walk, tail slam and fire (`examples/drake.spritemotion.json`).
+584 gestures, at least 22 minutes. Limbs bend to the side they are drawn with, and poses are mirrored
+between `near` and `far` before `front` and `back`, so `leg_front_near` swaps with `leg_front_far`.
+
 ## Animations of different sizes
 
 All the animations of a project share one canvas, as large as the biggest one needs. The
