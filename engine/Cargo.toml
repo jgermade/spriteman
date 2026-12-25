@@ -1,6 +1,6 @@
 [package]
 name = "spritemotion"
-version = "0.1.3"
+version = "0.2.0"
 edition = "2021"
 authors = ["Jesús Germade <jesus@germade.es>"]
 description = "2D animated sprite editor core with hierarchical layers, keyframe interpolation, and WASM bindings."
