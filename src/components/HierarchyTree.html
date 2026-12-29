@@ -32,7 +32,7 @@
   let opacityDraft = 100;
 
   $: validLayers = (layers || []).filter((l: any) => l && typeof l === 'object');
-  $: layerCountText = t('layers.count', { count: validLayers.length });
+  $: layerCountText = t(validLayers.length === 1 ? 'layers.count_one' : 'layers.count', { count: validLayers.length });
 
   const handleSelect = (id: string) => {
     if (draggingId) return;

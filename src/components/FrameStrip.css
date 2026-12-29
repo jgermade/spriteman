@@ -74,6 +74,7 @@
     }
 
     .btn-anim-tab-new {
+      min-height: 24px;
       background: rgba(56, 189, 248, 0.08);
       border: 1px dashed #283e58;
       color: #38bdf8;
@@ -98,6 +99,7 @@
 
     .framestrip-toolbar {
       display: flex;
+      flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
       gap: 0.5rem;

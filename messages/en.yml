@@ -113,6 +113,7 @@ layers:
   all: All
   select_all: Select all layers
   count: "{count} Layers"
+  count_one: "{count} Layer"
   add: Add layer
   add_title: Add new layer
   drag_title: Drag to reorder layers or nest as a child
@@ -253,10 +254,8 @@ settings:
   crop_title: "Reduce the canvas to {size}?"
   crop_message: "Part of these will be left out: {names}. What is cropped is lost when saving; you can undo it before closing the project."
   crop_confirm: Crop
-  title: "Sprite & Speed Settings"
   canvas_size: "Canvas Size (px):"
   fps: "Animation Speed (FPS):"
-  zoom: "Pixel Zoom:"
 
 welcome:
   logo: Make the logo move

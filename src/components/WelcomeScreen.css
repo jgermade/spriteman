@@ -154,6 +154,7 @@
 
     .welcome-input:focus, .welcome-select:focus {
       border-color: var(--accent);
+      outline: none;
     }
 
     .welcome-btn-primary {

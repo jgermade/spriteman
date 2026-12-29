@@ -17,6 +17,7 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 0.5rem;
       padding: 0 0.75rem;
       z-index: 40;
     }
@@ -25,6 +26,15 @@
       display: flex;
       align-items: center;
       gap: 0.5rem;
+    }
+
+    /* The tabs scroll on their own, so the rest of the bar never leaves the screen. */
+    .topbar-left, .tabs-wrapper {
+      min-width: 0;
+    }
+
+    .topbar-center, .topbar-right, .app-logo {
+      flex-shrink: 0;
     }
 
     .app-logo {
@@ -83,6 +93,31 @@
       .app-logo {
         margin-right: 0.2rem;
       }
+
+      .logo-text, .topbar-label {
+        display: none;
+      }
+
+      .topbar-btn, .pwa-install-btn {
+        min-height: 32px;
+        min-width: 32px;
+        justify-content: center;
+      }
+    }
+
+    /* Saving stays in reach: size and speed go to a line of their own. */
+    @media (max-width: 560px) {
+      .app-topbar {
+        flex-wrap: wrap;
+        height: auto;
+        gap: 0.3rem;
+        padding-block: 0.3rem;
+      }
+
+      .topbar-center {
+        order: 1;
+        flex-basis: 100%;
+      }
     }
 
 
@@ -136,13 +171,14 @@
 
     @media (max-width: 760px) {
       .app-topbar {
-        overflow-x: auto;
         flex-shrink: 0;
       }
 
-      .topbar-left, .topbar-center, .topbar-right {
-        flex-shrink: 0;
+      .topbar-left {
+        flex: 1;
       }
+
+      .app-topbar .project-tabs-strip { max-width: none; }
 
       .app-workspace {
         grid-template-columns: minmax(0, 1fr);
@@ -168,7 +204,7 @@
       }
     }
 
-    .hierarchy-panel, .inspector-panel, .palette-panel, .settings-panel, .paint-tools-panel {
+    .hierarchy-panel, .inspector-panel, .palette-panel, .paint-tools-panel {
       background: var(--panel-alt);
       border: 1px solid var(--panel-border);
       border-radius: 8px;

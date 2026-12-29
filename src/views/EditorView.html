@@ -36,7 +36,7 @@
   const ProjectTabsComponent = _d(await import('../components/ProjectTabs.html'));
   const WelcomeScreenComponent = _d(await import('../components/WelcomeScreen.html'));
 
-  const { formatSize, parseSize, STANDARD_PIXEL_SIZES, PIXEL_ART_PALETTE } = await import('../helpers/palette.helper');
+  const { formatSize, fpsOptions, parseSize, STANDARD_PIXEL_SIZES, PIXEL_ART_PALETTE } = await import('../helpers/palette.helper');
   const { MAX_FRAMES, MAX_IMAGE_SIDE } = await import('../helpers/image.helper');
   const { buildGif } = await import('../helpers/gif.helper');
   const { buildZip } = await import('../helpers/zip.helper');
@@ -67,6 +67,8 @@
   // A size of its own is listed too, or the field would look empty.
   $: sizeOptions = STANDARD_PIXEL_SIZES.some((size: any) => size.width === canvasWidth && size.height === canvasHeight)
     ? STANDARD_PIXEL_SIZES : [...STANDARD_PIXEL_SIZES, { labelKey: 'current', width: canvasWidth || 64, height: canvasHeight || 64 }];
+  $: currentFps = String(fps || 12);
+  $: speedOptions = fpsOptions(fps || 12);
   $: currentSaveText = saveButtonText || t('app.save');
 
   let canvasStage: any;
@@ -1896,13 +1898,8 @@
         <option value="custom">{{ t('sizes.custom') }}</option>
       </select>
       <select :if="hasActiveProject" id="topbar-fps-badge" class="badge-tag topbar-select"
-        :value="String(fps || 12)" :title="t('settings.fps')" @change="handleFpsChange">
-        <option value="6">6 FPS</option>
-        <option value="8">8 FPS</option>
-        <option value="12">12 FPS</option>
-        <option value="16">16 FPS</option>
-        <option value="24">24 FPS</option>
-        <option value="30">30 FPS</option>
+        :value="currentFps" :title="t('settings.fps')" @change="handleFpsChange">
+        <option :each="speed in speedOptions" :key="speed" :value="String(speed)" :selected="String(speed) === currentFps">{{ speed }} FPS</option>
       </select>
     </div>
 
@@ -1912,8 +1909,9 @@
         id="btn-menu-export"
         class="topbar-btn"
         :title="t('app.export_title')"
+        :aria-label="t('app.export')"
         @click="openExportModal()"
-      ><Icon name="download" :size="14" />{{ t('app.export') }}</button>
+      ><Icon name="download" :size="14" /><span class="topbar-label">{{ t('app.export') }}</span></button>
       <button
         :if="hasActiveProject"
         id="btn-menu-save"
@@ -1925,8 +1923,10 @@
         :if="isInstallable"
         id="pwa-install-btn"
         class="pwa-install-btn"
+        :title="t('app.install')"
+        :aria-label="t('app.install')"
         @click="handleInstall()"
-      ><Icon name="download" :size="14" />{{ t('app.install') }}</button>
+      ><Icon name="download" :size="14" /><span class="topbar-label">{{ t('app.install') }}</span></button>
     </div>
   </div>
 
