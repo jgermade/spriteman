@@ -280,6 +280,69 @@ describe('frame links', () => {
   });
 });
 
+describe('frame with what does not change', () => {
+  const px = (x: number, y: number) => [{ x, y }];
+
+  beforeEach(() => {
+    newProject();
+    projectService.setPixels(0, px(1, 1), '#ff0000');
+    projectService.setPixels(0, px(2, 2), '#00ff00');
+    projectService.setPixels(0, px(3, 3), '#0000ff');
+    projectService.addFrame(false);
+    projectService.setPixels(1, px(1, 1), '#ff0000');
+    projectService.setPixels(1, px(2, 2), '#ffffff');
+    projectService.setPixels(1, px(4, 4), '#0000ff');
+    projectService.clearHistory();
+  });
+
+  it('goes between the two and keeps only the pixels that are the same, in one undo step', () => {
+    expect(projectService.insertUnchangedFrame(0)).toBe(1);
+
+    expect(projectService.getState().meta.total_frames).toBe(3);
+    expect({ ...projectService.getFrameComposite(1) }).toEqual({ '1,1': '#ff0000' });
+    expect({ ...projectService.getFrameComposite(0) }).toEqual({ '1,1': '#ff0000', '2,2': '#00ff00', '3,3': '#0000ff' });
+    expect({ ...projectService.getFrameComposite(2) }).toEqual({ '1,1': '#ff0000', '2,2': '#ffffff', '4,4': '#0000ff' });
+
+    expect(projectService.undo()).toBe(true);
+    expect(projectService.getState().meta.total_frames).toBe(2);
+    expect(projectService.undo()).toBe(false);
+  });
+
+  it('is written in the document', () => {
+    projectService.insertUnchangedFrame(0);
+    projectService.setProjectJson(projectService.getRawJson());
+    expect({ ...projectService.getLayerFramePixels('layer_base', 1) }).toEqual({ '1,1': '#ff0000' });
+  });
+
+  it('can be painted without touching the frames around it', () => {
+    projectService.insertUnchangedFrame(0);
+    projectService.setPixels(1, px(1, 1), '#123456');
+    expect(projectService.getFrameComposite(0)['1,1']).toBe('#ff0000');
+    expect(projectService.getFrameComposite(2)['1,1']).toBe('#ff0000');
+  });
+
+  it('compares each layer, and what looks the same from another one', () => {
+    const other = projectService.addLayer('other');
+    projectService.selectLayer(other);
+    projectService.setPixels(0, px(5, 5), '#abcdef');
+    projectService.setPixels(1, px(5, 5), '#abcdef');
+    projectService.setPixels(1, px(3, 3), '#0000ff');
+
+    projectService.insertUnchangedFrame(0);
+    expect({ ...projectService.getLayerFramePixels(other, 1) }).toEqual({ '5,5': '#abcdef' });
+    // On the base in the first frame and on the other layer in the second one.
+    expect({ ...projectService.getLayerFramePixels('layer_base', 1) }).toEqual({ '1,1': '#ff0000', '3,3': '#0000ff' });
+  });
+
+  it('needs a next frame, and leaves linked frames alone', () => {
+    expect(projectService.insertUnchangedFrame(1)).toBeNull();
+    projectService.linkFrames('layer_base', 0);
+    expect(projectService.insertUnchangedFrame(0)).toBeNull();
+    expect(projectService.insertUnchangedFrame(1)).toBeNull();
+    expect(projectService.getState().meta.total_frames).toBe(3);
+  });
+});
+
 describe('engine document', () => {
   beforeEach(() => newProject());
 

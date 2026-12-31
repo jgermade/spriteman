@@ -80,6 +80,7 @@ timeline:
   undo_title: "Deshacer (Cmd+Z / Ctrl+Z)"
   redo_title: "Rehacer (Cmd+Mayús+Z / Ctrl+Mayús+Z)"
   duplicate_title: Duplicar el fotograma actual
+  unchanged_title: "Fotograma nuevo antes del siguiente, solo con los píxeles que no cambian"
   delete_title: Eliminar el fotograma actual
   onion_title: Papel cebolla
   link_frames_title: "Vincular los cuadros {from} y {to} con un cuadro intermedio"

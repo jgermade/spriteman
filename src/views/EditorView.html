@@ -748,6 +748,7 @@
       setField(frameStrip, 'layerGroups', layerGroups);
       setField(frameStrip, 'activeGroup', activeGroup);
       setField(frameStrip, 'isPivotMode', isPivot);
+      setField(frameStrip, 'canInsertUnchanged', projectService.canInsertUnchangedFrame(selectedFrameIndex));
       setField(frameStrip, 'canUndo', projectService.canUndo());
       setField(frameStrip, 'canRedo', projectService.canRedo());
 
@@ -1473,6 +1474,7 @@
     poseKeys: null,
     activeGroup: null,
     isPivotMode: false,
+    canInsertUnchanged: false,
     canUndo: false,
     canRedo: false,
     onTogglePlay: () => {
@@ -1516,6 +1518,15 @@
     onDuplicateFrame: () => {
       const currentInt = selectedFrameIndex;
       const newIdx = projectService.duplicateFrame(currentInt);
+      animationService.reloadProject(projectService.getEngineJson());
+      selectedFrameIndex = newIdx;
+      animationService.seek(newIdx);
+      saveCurrentProject();
+    },
+    onInsertUnchangedFrame: () => {
+      const newIdx = projectService.insertUnchangedFrame(selectedFrameIndex);
+      if (newIdx === null) return;
+      animationService.pause();
       animationService.reloadProject(projectService.getEngineJson());
       selectedFrameIndex = newIdx;
       animationService.seek(newIdx);
