@@ -67,6 +67,9 @@ included. A picture shows the result: drag it to place the copy. For a name with
 back to the whole canvas. The canvas can have any size from 4 to 256 pixels on each side: *Other
 size…*, at the end of the list, takes `128 x 64`, or one number for a square.
 
+The list next to *Play* looks at the animation slower or faster, from ×0.1 to ×5. It is only for looking:
+the speed of the project is the one of the top bar, in frames per second, which is saved and exported.
+
 ### Trails, dust and other effects
 
 An effect is one more sprite, attached to nothing. Leave its first drawing empty, then add

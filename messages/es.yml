@@ -75,6 +75,7 @@ timeline:
   play: Reproducir
   pause: Pausa
   play_title: Reproducir / Pausar
+  speed_title: Velocidad de reproducción (no cambia el proyecto)
   prev_title: Fotograma anterior
   next_title: Fotograma siguiente
   undo_title: "Deshacer (Cmd+Z / Ctrl+Z)"

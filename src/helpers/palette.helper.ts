@@ -29,6 +29,9 @@ export const STANDARD_FPS = [6, 8, 12, 16, 24, 30];
 export const fpsOptions = (current: number): number[] =>
   !(current > 0) || STANDARD_FPS.includes(current) ? STANDARD_FPS : [...STANDARD_FPS, current].sort((a, b) => a - b);
 
+/** How much faster or slower than its speed an animation can be looked at. It is not saved. */
+export const PLAYBACK_SPEEDS = [0.1, 0.25, 0.5, 1, 2, 5];
+
 export const formatSize = (width: number, height: number): string => `${width} × ${height}`;
 
 /** Reads `96x64`, `96 × 64`, `96 64` or just `96` for a square. Null if it is not a size that can be used. */

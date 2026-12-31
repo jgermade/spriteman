@@ -75,6 +75,7 @@ timeline:
   play: Play
   pause: Pause
   play_title: Play / Pause
+  speed_title: Playback speed (does not change the project)
   prev_title: Previous frame
   next_title: Next frame
   undo_title: "Undo (Cmd+Z / Ctrl+Z)"

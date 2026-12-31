@@ -36,7 +36,7 @@
   const ProjectTabsComponent = _d(await import('../components/ProjectTabs.html'));
   const WelcomeScreenComponent = _d(await import('../components/WelcomeScreen.html'));
 
-  const { formatSize, fpsOptions, parseSize, STANDARD_PIXEL_SIZES, PIXEL_ART_PALETTE } = await import('../helpers/palette.helper');
+  const { formatSize, fpsOptions, parseSize, PLAYBACK_SPEEDS, STANDARD_PIXEL_SIZES, PIXEL_ART_PALETTE } = await import('../helpers/palette.helper');
   const { MAX_FRAMES, MAX_IMAGE_SIDE } = await import('../helpers/image.helper');
   const { buildGif } = await import('../helpers/gif.helper');
   const { buildZip } = await import('../helpers/zip.helper');
@@ -734,6 +734,7 @@
       setField(frameStrip, 'selectedFrame', selectedFrameIndex);
       setField(frameStrip, 'totalFrames', projState.meta.total_frames);
       setField(frameStrip, 'isPlaying', animState.isPlaying);
+      setField(frameStrip, 'playbackSpeed', animState.speedMultiplier);
       setField(frameStrip, 'onionSkin', animState.onionSkinEnabled);
       setField(frameStrip, 'framePixels', projState.frame_pixels);
       setField(frameStrip, 'spriteWidth', projState.meta.canvas_width);
@@ -1464,6 +1465,8 @@
     totalFrames: 1,
     selectedFrame: 0,
     isPlaying: false,
+    playbackSpeed: 1,
+    playbackSpeeds: PLAYBACK_SPEEDS,
     onionSkin: true,
     spriteWidth: 64,
     spriteHeight: 64,
@@ -1488,6 +1491,7 @@
         animationService.play();
       }
     },
+    onChangePlaybackSpeed: (speed: number) => animationService.setSpeedMultiplier(speed),
     onSelectFrame: (idx: number) => {
       animationService.pause();
       selectedFrameIndex = idx;

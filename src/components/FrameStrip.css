@@ -112,6 +112,23 @@
       align-items: center;
     }
 
+    .speed-select {
+      height: 26px;
+      background: #172230;
+      color: #e2e8f0;
+      border: 1px solid #2a3b52;
+      border-radius: 5px;
+      padding: 0 0.2rem;
+      font: 600 0.7rem 'JetBrains Mono', monospace;
+      cursor: pointer;
+    }
+
+    .speed-select:hover,
+    .speed-select.changed {
+      border-color: #38bdf8;
+      color: #7dd3fc;
+    }
+
     .btn-tool {
       background: #172230;
       color: #e2e8f0;
