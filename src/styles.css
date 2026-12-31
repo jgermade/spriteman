@@ -47,9 +47,34 @@
   padding: 0;
 }
 
-*:focus,
-*:focus-visible {
-  outline: none !important;
+/* Shown when the keyboard moves the focus. Controls with a style of their own replace it. */
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Lists that scroll would cut off a ring drawn outside. */
+.tabs-list :focus-visible,
+.btn-new-tab:focus-visible,
+.anim-tabs-list :focus-visible,
+.frame-cell:focus-visible,
+.layer-list :focus-visible {
+  outline-offset: -2px;
+}
+
+/* On blue buttons, the accent colour would be lost. */
+.topbar-btn.primary:focus-visible,
+.btn-anim-tab.active:focus-visible {
+  outline-color: #ffffff;
+}
+
+/* On the light canvas. */
+.btn-hud-tool:focus-visible {
+  outline-color: #0284c7;
 }
 
 .ui-icon {

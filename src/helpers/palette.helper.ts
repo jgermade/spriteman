@@ -22,6 +22,13 @@ export const STANDARD_PIXEL_SIZES: CanvasSizePreset[] = [
 export const MIN_CANVAS = 4;
 export const MAX_CANVAS = Math.max(...STANDARD_PIXEL_SIZES.map((size) => size.width));
 
+/** Speeds offered in lists, in frames per second. */
+export const STANDARD_FPS = [6, 8, 12, 16, 24, 30];
+
+/** The speeds to list: a project can bring one of its own, and the field would look empty without it. */
+export const fpsOptions = (current: number): number[] =>
+  !(current > 0) || STANDARD_FPS.includes(current) ? STANDARD_FPS : [...STANDARD_FPS, current].sort((a, b) => a - b);
+
 export const formatSize = (width: number, height: number): string => `${width} × ${height}`;
 
 /** Reads `96x64`, `96 × 64`, `96 64` or just `96` for a square. Null if it is not a size that can be used. */

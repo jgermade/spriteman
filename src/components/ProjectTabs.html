@@ -2,6 +2,10 @@
   const _d = (module: any) => module?.default ?? module;
   const Icon = _d(await import('./Icon.html'));
 
+  // The open tab may be one of those that do not fit.
+  $: if (activeTab && tabs) requestAnimationFrame(() =>
+    document.querySelector('.tab-item.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+
   const handleSelect = (tabId: string) => {
     onSelectTab?.(tabId);
   };

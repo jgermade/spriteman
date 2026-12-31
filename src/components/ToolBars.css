@@ -100,8 +100,8 @@
       position: absolute;
       right: 0;
       bottom: 0;
-      width: 13px;
-      height: 13px;
+      width: 16px;
+      height: 16px;
       border: 0;
       border-radius: 4px 0 6px 0;
     }
@@ -167,4 +167,20 @@
 
     @media (max-width: 760px) {
       .sidebar-docked-panel > .hierarchy-wrapper { max-height: none; }
+    }
+
+    /* A finger needs more room than a pointer. */
+    @media (pointer: coarse) {
+      .tab-close, .btn-new-tab, .btn-swap-colors, .btn-layer-action { width: 32px; height: 32px; }
+      .layer-opacity-select, .btn-hud-tool, .btn-anim-tab, .btn-anim-tab-new, .topbar-select, .topbar-btn { min-height: 32px; }
+
+      /* The list of shapes opens from a button of its own instead of a corner. */
+      .tool-bar .shape-picker { flex-direction: column; gap: 4px; }
+      .tool-bar .shape-picker .shape-menu-toggle {
+        position: static;
+        width: 32px;
+        height: 24px;
+        border: 1px solid var(--panel-border);
+        border-radius: 6px;
+      }
     }

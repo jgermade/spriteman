@@ -114,6 +114,7 @@ layers:
   all: Todas
   select_all: Seleccionar todas las capas
   count: "{count} capas"
+  count_one: "{count} capa"
   add: Añadir capa
   add_title: Añadir una capa nueva
   drag_title: Arrastra para reordenar capas o anidarlas como hijas
@@ -254,10 +255,8 @@ settings:
   crop_title: "¿Reducir el lienzo a {size}?"
   crop_message: "Quedará fuera parte de: {names}. Lo recortado se pierde al guardar; puedes deshacerlo antes de cerrar el proyecto."
   crop_confirm: Recortar
-  title: Ajustes de sprite y velocidad
   canvas_size: "Tamaño del lienzo (px):"
   fps: "Velocidad de animación (FPS):"
-  zoom: "Zoom de píxel:"
 
 welcome:
   logo: Hacer que el logo se mueva

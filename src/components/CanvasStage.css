@@ -68,6 +68,7 @@
     }
 
     .btn-hud-tool {
+      min-height: 24px;
       background: #ffffff;
       color: #1e293b;
       border: 1px solid #cbd5e1;
