@@ -21,6 +21,8 @@
   onAddFrame,
   onReorderFrame,
   onDuplicateFrame,
+  onInsertUnchangedFrame,
+  canInsertUnchanged,
   onDeleteFrame,
   onTogglePlay,
   onToggleOnionSkin,
@@ -440,6 +442,19 @@
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
           <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+        </svg>
+      </button>
+      <button
+        class="btn-tool icon-only btn-unchanged"
+        :class="{ disabled: !canInsertUnchanged }"
+        :disabled="!canInsertUnchanged"
+        :title="t('timeline.unchanged_title')"
+        @click="onInsertUnchangedFrame?.()"
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 4H2v16h3"></path>
+          <path d="M19 4h3v16h-3"></path>
+          <rect x="8" y="5" width="8" height="14" rx="1.5" stroke-dasharray="3 3"></rect>
         </svg>
       </button>
       <button

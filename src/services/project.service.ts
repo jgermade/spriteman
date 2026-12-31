@@ -1,5 +1,6 @@
 import { $reactive, $toRaw, ReactiveDeepData } from 'jq79';
 import { decodeCel, decodeDrawing, encodeCel, encodeDrawing, EncodedCel } from '../helpers/cel.helper';
+import { unchangedCels } from '../helpers/unchanged.helper';
 import { parseHexColor } from '../helpers/canvas.helper';
 import { lockAxis } from '../helpers/modifier.helper';
 import { fillGaps, lassoFilter } from '../helpers/split.helper';
@@ -1151,6 +1152,39 @@ class ProjectService {
    */
   public addFrame(copyPrevious = true): number {
     return this.insertFrame(this.state.meta.total_frames, copyPrevious);
+  }
+
+  /** Whether there is a next frame, and the two are not already filled in as linked frames. */
+  public canInsertUnchangedFrame(frameIndex: number): boolean {
+    return frameIndex >= 0 && frameIndex < this.state.meta.total_frames - 1 && !this.state.layers.some((layer) =>
+      layer.groups?.some((group) => frameIndex >= group.start_frame && frameIndex < group.end_frame)
+    );
+  }
+
+  /**
+   * Inserts a frame between this one and the next with only the pixels that are the same in
+   * both, so what moves is all that is left to draw. Rig parts are posed halfway instead.
+   */
+  public insertUnchangedFrame(frameIndex: number): number | null {
+    if (!this.canInsertUnchangedFrame(frameIndex)) return null;
+    const layers = [...this.state.layers].sort((a, b) => (a.z_index ?? 0) - (b.z_index ?? 0));
+    const cels = (index: number) => layers.map((layer) => ({
+      pixels: ($toRaw(layer.frame_pixels?.[index]) as PixelMap | undefined) ?? EMPTY_PIXELS,
+      visible: layer.visible !== false,
+      painted: !layer.rig,
+    }));
+    const unchanged = unchangedCels(cels(frameIndex), cels(frameIndex + 1));
+
+    const inserted = this.insertFrame(frameIndex + 1, false, true, false);
+    layers.forEach((layer, i) => {
+      if (layer.rig) return;
+      if (!layer.frame_pixels) layer.frame_pixels = {};
+      layer.frame_pixels[inserted] = unchanged[i];
+    });
+    this.recomposeFrame(inserted);
+    this.updateJson();
+    this.notify();
+    return inserted;
   }
 
   /**

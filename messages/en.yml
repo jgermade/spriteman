@@ -80,6 +80,7 @@ timeline:
   undo_title: "Undo (Cmd+Z / Ctrl+Z)"
   redo_title: "Redo (Cmd+Shift+Z / Ctrl+Shift+Z)"
   duplicate_title: Duplicate current frame
+  unchanged_title: "New frame before the next one, with only the pixels that do not change"
   delete_title: Delete current frame
   onion_title: Onion skinning
   link_frames_title: "Link frames {from} and {to} with one intermediate frame"

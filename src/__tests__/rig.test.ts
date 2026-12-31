@@ -142,6 +142,22 @@ describe('rig editing', () => {
     expect(armAt(0)).toEqual(block(15, 10, 17, 18));
   });
 
+  it('is posed halfway in a frame that keeps what does not change', () => {
+    projectService.setTotalFrames(2);
+    projectService.beginPoseEdit(arm, 1, 'rotate', { x: 16.5, y: 18 });
+    projectService.updatePoseEdit({ x: 10, y: 15 });
+    projectService.updatePoseEdit({ x: 9, y: 11.5 });
+    projectService.finishPoseEdit();
+    const [before, after] = [{ ...armAt(0) }, { ...armAt(1) }];
+
+    expect(projectService.insertUnchangedFrame(0)).toBe(1);
+    expect(armAt(0)).toEqual(before);
+    expect(armAt(2)).toEqual(after);
+    expect(Object.keys(armAt(1)).length).toBeGreaterThan(0);
+    expect(armAt(1)).not.toEqual(before);
+    expect(armAt(1)).not.toEqual(after);
+  });
+
   it('interpolates one gesture across the clip and undoes it in one step', () => {
     projectService.setTotalFrames(5);
     projectService.beginPoseEdit(arm, 4, 'rotate', { x: 16.5, y: 18 });
