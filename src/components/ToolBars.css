@@ -172,7 +172,7 @@
     /* A finger needs more room than a pointer. */
     @media (pointer: coarse) {
       .tab-close, .btn-new-tab, .btn-swap-colors, .btn-layer-action { width: 32px; height: 32px; }
-      .layer-opacity-select, .btn-hud-tool, .btn-anim-tab, .btn-anim-tab-new, .topbar-select, .topbar-btn { min-height: 32px; }
+      .layer-opacity-select, .btn-hud-tool, .btn-anim-tab, .btn-anim-tab-new, .speed-select, .topbar-select, .topbar-btn { min-height: 32px; }
 
       /* The list of shapes opens from a button of its own instead of a corner. */
       .tool-bar .shape-picker { flex-direction: column; gap: 4px; }

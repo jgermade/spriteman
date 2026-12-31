@@ -3,6 +3,8 @@
   selectedFrame,
   totalFrames,
   isPlaying,
+  playbackSpeed,
+  playbackSpeeds,
   onionSkin,
   spriteWidth,
   spriteHeight,
@@ -25,6 +27,7 @@
   canInsertUnchanged,
   onDeleteFrame,
   onTogglePlay,
+  onChangePlaybackSpeed,
   onToggleOnionSkin,
   onStep,
   onLinkFrames,
@@ -404,6 +407,16 @@
       </button>
       <button class="btn-tool icon-only btn-prev" :title="t('timeline.prev_title')" @click="onStep?.(-1)"><Icon name="skip-back" :size="14" /></button>
       <button class="btn-tool icon-only btn-next" :title="t('timeline.next_title')" @click="onStep?.(1)"><Icon name="skip-forward" :size="14" /></button>
+      <select
+        class="speed-select"
+        :class="{ changed: playbackSpeed !== 1 }"
+        :value="String(playbackSpeed)"
+        :title="t('timeline.speed_title')"
+        :aria-label="t('timeline.speed_title')"
+        @change="onChangePlaybackSpeed?.(Number($event.target.value))"
+      >
+        <option :each="speed in playbackSpeeds" :key="speed" :value="String(speed)" :selected="speed === playbackSpeed">×{{ speed }}</option>
+      </select>
     </div>
 
     <div class="history-actions-group">
